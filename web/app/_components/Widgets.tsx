@@ -8,6 +8,7 @@ type CaptainPick = {
   xPts?: number;
   fixture?: { isHome: boolean; oppShort: string; difficulty: number } | null;
   risk?: string;
+  reasons?: string[];
 };
 
 function DiffPill({ d }: { d: number }) {
@@ -43,7 +44,7 @@ export default function Widgets({
           </div>
 
           <div className="mt-2 text-xs text-ink-2">
-            The three players in your squad with the highest expected points (xPts) this gameweek.
+            The three players in your squad with the highest expected points (xPts) for the next gameweek, with the main reason.
           </div>
 
           <div className="mt-4 space-y-2">
@@ -86,12 +87,17 @@ export default function Widgets({
                         </span>
                       ) : null}
 
-                      {c.risk ? (
+                      {c.risk && c.risk !== "ok" ? (
                         <span className="rounded-full bg-paper px-2 py-0.5">
                           {c.risk}
                         </span>
                       ) : null}
                     </div>
+                    {c.reasons?.length ? (
+                      <p className="mt-2 text-xs leading-relaxed text-ink-2">
+                        {(c.reasons.find((r) => r.includes(" xG ")) ?? c.reasons[c.reasons.length - 1])}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="text-right">

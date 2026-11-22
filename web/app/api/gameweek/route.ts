@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
-import { projectGW } from "../_lib/projection";
+import { modelFor } from "../_lib/xpts";
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -47,6 +47,7 @@ export async function GET(req: Request) {
 
 async function build(entry: string) {
   const [bootstrap, fixtures] = await Promise.all([fetchJson("/bootstrap-static/"), fetchJson("/fixtures/")]);
+  const model = modelFor(bootstrap, fixtures);
   const events: any[] = bootstrap.events;
   const current = events.find((e) => e.is_current) ?? null;
   const next = events.find((e) => e.is_next) ?? null;
@@ -157,10 +158,8 @@ async function build(entry: string) {
     const players = picks.map((pk) => {
       const b = base(pk);
       const fxs = fixturesFor(b.raw?.team, next.id);
-      const projected = fxs.reduce(
-        (s, f) => s + projectGW(b.raw ?? {}, { difficulty: f.difficulty }, teams),
-        0
-      );
+      const pr = b.raw ? model.predict(b.raw, next.id) : null;
+      const projected = pr?.pts ?? 0;
       return {
         id: b.id, name: b.name, teamShort: b.teamShort, pos: b.pos, slot: b.slot, starter: b.starter,
         isCaptain: b.isCaptain, isVice: b.isVice, risk: b.risk,
@@ -168,6 +167,11 @@ async function build(entry: string) {
         chance: b.raw?.chance_of_playing_next_round ?? null,
         fixtures: fxs,
         projected: Number(projected.toFixed(1)),
+        xMins: pr?.xMins ?? 0,
+        pStart: pr?.pStart ?? 0,
+        parts: pr?.parts ?? {},
+        reasons: pr?.reasons ?? [],
+        matchups: pr?.fixtures ?? [],
       };
     });
     const starters = players.filter((p) => p.starter);

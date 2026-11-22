@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { modelFor, targetGW, type Model } from "../_lib/xpts";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
+
+// shared expected-points model (app/api/_lib/xpts.ts), built once per request
+let XP: Model | null = null;
+const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -56,20 +62,7 @@ function getFixture(fixtures: any[], teamId: number, gw: number) {
  * ✅ Core projection (replace this with your xPoints engine later)
  * Returns expected points for a single GW.
  */
-function projectPlayerGW(p: any, fixture: any | null) {
-  const form = Number(p.form || 0);
-  const minutes = Number(p.minutes || 0);
-  const pos = Number(p.element_type); // 1 GK,2 DEF,3 MID,4 FWD
 
-  const posFactor = pos === 4 ? 1.22 : pos === 3 ? 1.12 : pos === 2 ? 0.92 : 0.78;
-  const df = diffFactor(fixture?.difficulty ?? 3);
-
-  const base = form * 1.05 * posFactor;
-  const pts = base * minutesFactor(minutes) * df * riskPenalty(p);
-
-  // keep it within sane range
-  return clamp(Number(pts.toFixed(3)), 0, 12);
-}
 
 const formations = [
   { def: 3, mid: 4, fwd: 3 },
@@ -90,7 +83,7 @@ function bestXIForGW(
 ) {
   const scored = squad.map((p: any) => {
     const fx = getFixture(fixtures, p.team, gw);
-    const pts = projectPlayerGW(p, fx);
+    const pts = xp(p, gw);
     return { p, fx, pts };
   });
 
@@ -215,6 +208,8 @@ export async function GET(req: Request) {
     fetchJson("/fixtures/"),
     fetchJson(`/entry/${entry}/`),
   ]);
+  XP = modelFor(bootstrap, fixtures);
+  const startGW = targetGW(bootstrap);
 
   const currentEvent =
     bootstrap.events.find((e: any) => e.is_current)?.id ??
@@ -235,7 +230,7 @@ export async function GET(req: Request) {
 
   const bank = Number(entryInfo.last_deadline_bank ?? 0);
 
-  const baseline = scoreSquadOverHorizon(squad, currentEvent, horizon, fixtures, teamsById, elementsById);
+  const baseline = scoreSquadOverHorizon(squad, startGW, horizon, fixtures, teamsById, elementsById);
 
   // ==== Candidate generation (production behavior) ====
   // OUT: prefer flagged OR low contribution players, skip GK by default.
@@ -249,8 +244,7 @@ export async function GET(req: Request) {
       // contribution approx = horizon sum of projected points (not XI-based, but stable for ranking OUT)
       let contrib = 0;
       for (let i = 0; i < horizon; i++) {
-        const fx = getFixture(fixtures, p.team, currentEvent + i);
-        contrib += projectPlayerGW(p, fx);
+        contrib += xp(p, startGW + i);
       }
 
       const pick = picks.find((x) => x.element === p.id);
@@ -274,7 +268,7 @@ export async function GET(req: Request) {
   function horizonProj(p: any) {
     let s = 0;
     for (let i = 0; i < horizon; i++) {
-      s += projectPlayerGW(p, getFixture(fixtures, p.team, currentEvent + i));
+      s += xp(p, startGW + i);
     }
     return s;
   }
@@ -326,7 +320,7 @@ export async function GET(req: Request) {
       const newSquad = applyOneTransfer(squad, outP.id, inP);
       if (!newSquad) continue;
 
-      const scored = scoreSquadOverHorizon(newSquad, currentEvent, horizon, fixtures, teamsById, elementsById);
+      const scored = scoreSquadOverHorizon(newSquad, startGW, horizon, fixtures, teamsById, elementsById);
       const gain = Number((scored.sum - baseline.sum).toFixed(2));
 
       oneTransferPlans.push({
@@ -374,7 +368,7 @@ export async function GET(req: Request) {
       .filter((p: any) => p.id !== in1P.id) // don’t immediately sell new
       .map((p: any) => {
         let contrib = 0;
-        for (let i = 0; i < horizon; i++) contrib += projectPlayerGW(p, getFixture(fixtures, p.team, currentEvent + i));
+        for (let i = 0; i < horizon; i++) contrib += xp(p, startGW + i);
         return { p, contrib };
       })
       .sort((a, b) => a.contrib - b.contrib)
@@ -409,7 +403,7 @@ export async function GET(req: Request) {
         const after2 = applyOneTransfer(after1, out2.p.id, in2);
         if (!after2) continue;
 
-        const scored = scoreSquadOverHorizon(after2, currentEvent, horizon, fixtures, teamsById, elementsById);
+        const scored = scoreSquadOverHorizon(after2, startGW, horizon, fixtures, teamsById, elementsById);
         const rawGain = scored.sum - baseline.sum;
         const netGain = Number((rawGain - 4).toFixed(2)); // hit cost
 

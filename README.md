@@ -11,7 +11,7 @@ gameweeks. It reads live data from the official FPL API, so it follows the curre
 | Page | What you get |
 |---|---|
 | Points | This gameweek's live points on the pitch, like the official app: each player's score, minutes and who is still to play, refreshed every minute, with the gameweek average and highest score |
-| Next GW | Your squad for the next gameweek with its opponents (double and blank gameweeks marked), projected points, a suggested captain and a countdown to the deadline |
+| Next GW | Your squad for the next gameweek with its opponents (double and blank gameweeks marked), projected points with a breakdown and reasons for each player, a suggested captain and a countdown to the deadline |
 | Squad | Your starting XI and bench on a pitch, next opponent coloured by difficulty, captain and injury flags, rank, points, team value and bank, and the three best captain options |
 | Planner | Plans for rolling your transfer, making one, or taking a -4 hit, each scored by your best XI and captain over the next 3 or 5 gameweeks |
 | Transfers | Upgrades ranked by projected gain, with the reasons (fixtures, minutes, ownership) |
@@ -51,10 +51,33 @@ Directory** to `web`, and deploy. No environment variables are needed.
 
 ## About the expected points
 
-The expected-points figures are a hand-made heuristic, not a trained model. A player's FPL form and
-expected goal involvements are combined, then scaled by fixture difficulty, position, minutes played
-and availability (injury or doubt flags); see `web/app/api/_lib/projection.ts`. The recommendations
-route also uses bookmaker match odds from football-data.co.uk (`odds.ts`). Treat the numbers as a
-ranking aid, not a prediction.
+Expected points come from one model, `web/app/api/_lib/xpts.ts`, used by every page. It follows the
+FPL scoring rules part by part instead of combining "form" and fixture difficulty into one number:
+
+| Part | How it is estimated |
+|---|---|
+| Playing time | Share of his club's matches he started, minutes per start, FPL injury and suspension news |
+| Goals, assists | His xG and xA per 90 this season (shrunk towards a position average when he has few minutes), scaled by how many goals his team should score in this match |
+| Team goals | Poisson model: each team's attack and defence from this season's xG (65%) and goals (35%), shrunk towards the league average early in the season, with home advantage measured from this season's results |
+| Clean sheet, goals conceded, saves | Follow from the opponent's expected goals |
+| Defensive contribution | How often he actually reached the target (10 actions for defenders, 12 for midfielders and forwards) in his matches, from the FPL match stats |
+| Bonus, cards | His rates per 90 this season |
+
+Each prediction comes with its breakdown and a list of plain-language reasons, shown when you tap a
+player on the Next GW tab.
+
+**Back-test.** The data were rewound to just before gameweeks 8, 9 and 10 of 2026/27 (343–362 players
+who had started at least once) and each gameweek was predicted and compared with the real points:
+
+| Gameweek | Mean prediction / mean actual | Mean absolute error | Correlation | Actual points of the top 30 predicted |
+|---|---|---|---|---|
+| 8 | 2.31 / 2.48 | 2.10 | 0.29 | 4.2 |
+| 9 | 2.29 / 2.30 | 1.81 | 0.37 | 4.2 |
+| 10 | 2.28 / 2.38 | 1.87 | 0.43 | 6.4 |
+
+The previous heuristic had a mean absolute error of 5.6–5.8 and a correlation of 0.13–0.30 on the same
+gameweeks, and points per game had 2.2–2.5 and 0.13–0.32. The back-test could not use historical injury
+news, so it treats everyone as available. Football is noisy: use the numbers to compare players, not as
+promises.
 
 This is an unofficial tool and is not affiliated with the Premier League.

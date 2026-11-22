@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { modelFor, targetGW, type Model } from "../_lib/xpts";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
+
+// shared expected-points model (app/api/_lib/xpts.ts), built once per request
+let XP: Model | null = null;
+const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -55,26 +61,10 @@ function getFixture(fixtures: any[], teamId: number, gw: number) {
     difficulty: isHome ? fx.team_h_difficulty : fx.team_a_difficulty,
   };
 }
-function projectGW(p: any, fx: any | null) {
-  const base =
-    Number(p.form || 0) * 0.9 +
-    Number(p.expected_goal_involvements || 0) * 8;
 
-  const pts =
-    base *
-    minutesMultiplier(Number(p.minutes || 0)) *
-    riskMultiplier(p) *
-    posMultiplier(Number(p.element_type)) *
-    diffMultiplier(Number(fx?.difficulty ?? 3));
-
-  return clamp(Number(pts.toFixed(3)), 0, 15);
-}
-function projectHorizon(p: any, gwStart: number, horizon: number, fixtures: any[]) {
+function projectHorizon(p: any, gwStart: number, horizon: number, _fixtures: any[]) {
   let sum = 0;
-  for (let i = 0; i < horizon; i++) {
-    const fx = getFixture(fixtures, p.team, gwStart + i);
-    sum += projectGW(p, fx);
-  }
+  for (let i = 0; i < horizon; i++) sum += xp(p, gwStart + i);
   return Number(sum.toFixed(2));
 }
 function fixtureSwingScore(teamId: number, gwStart: number, horizon: number, fixtures: any[]) {
@@ -102,6 +92,8 @@ export async function GET(req: Request) {
     fetchJson("/fixtures/"),
     fetchJson(`/entry/${entry}/`),
   ]);
+  XP = modelFor(bootstrap, fixtures);
+  const startGW = targetGW(bootstrap);
 
   const currentEvent =
     bootstrap.events.find((e: any) => e.is_current)?.id ??
@@ -124,8 +116,8 @@ export async function GET(req: Request) {
     .map((p: any) => {
       const pk = picks.find((x) => x.element === p.id);
       const selling = Number(pk?.selling_price ?? p.now_cost);
-      const hp = projectHorizon(p, currentEvent, horizon, fixtures);
-      const swing = fixtureSwingScore(p.team, currentEvent, horizon, fixtures);
+      const hp = projectHorizon(p, startGW, horizon, fixtures);
+      const swing = fixtureSwingScore(p.team, startGW, horizon, fixtures);
       return { p, selling, hp, swing };
     })
     .sort((a, b) => a.hp - b.hp)
@@ -155,8 +147,8 @@ export async function GET(req: Request) {
         return would <= 3;
       })
       .map((p) => {
-        const hp = projectHorizon(p, currentEvent, horizon, fixtures);
-        const swing = fixtureSwingScore(p.team, currentEvent, horizon, fixtures);
+        const hp = projectHorizon(p, startGW, horizon, fixtures);
+        const swing = fixtureSwingScore(p.team, startGW, horizon, fixtures);
         const eo = Number(p.selected_by_percent ?? 0);
         return { p, hp, swing, eo };
       })

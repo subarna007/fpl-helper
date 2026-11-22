@@ -174,7 +174,7 @@ export default function Page() {
         </div>
 
         <div className="grid content-start gap-4">
-          <Widgets currentEvent={data.currentEvent} captaincy={data.captaincy ?? []} />
+          <Widgets currentEvent={data.predictionGW ?? data.currentEvent} captaincy={data.captaincy ?? []} />
 
           <Card>
             <div className="p-5">

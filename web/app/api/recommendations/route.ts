@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { modelFor, targetGW, type Model } from "../_lib/xpts";
 import { fetchUpcomingOdds, findOddsForFixture, implied1X2, impliedOver25 } from "../_lib/odds";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
+
+// shared expected-points model (app/api/_lib/xpts.ts), built once per request
+let XP: Model | null = null;
+const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+
 
 const FPL = "https://fantasy.premierleague.com/api";
 async function fetchJson(path: string) {
@@ -41,79 +47,7 @@ function fallbackDiffFactor(diff: number) {
   return 1.0;
 }
 
-function projectPlayerGw(p: any, fx: any, bootstrap: any, oddsRows: any[]) {
-  const teams = bootstrap.teams;
-  const team = teams.find((t: any) => t.id === p.team);
 
-  const form = Number(p.form || 0);
-  const minutes = Number(p.minutes || 0);
-  const xgi = Number(p.expected_goal_involvements || 0);
-  const apps = Math.max(1, Number(p.starts || 0) + Number(p.bench || 0));
-  const xgiPerGame = xgi / apps;
-
-  let opponent: any = null;
-  let isHome = true;
-  let kickoff: string | null = null;
-  let diff = 3;
-
-  if (fx) {
-    kickoff = fx.kickoff_time ?? null;
-    isHome = fx.team_h === p.team;
-    const oppId = isHome ? fx.team_a : fx.team_h;
-    opponent = teams.find((t: any) => t.id === oppId);
-
-    diff = isHome ? (fx.team_h_difficulty ?? 3) : (fx.team_a_difficulty ?? 3);
-  }
-
-  // Odds (if match found)
-  let pWin: number | null = null;
-  let pOver25: number | null = null;
-
-  if (fx && team && opponent) {
-    const odds = findOddsForFixture(
-      oddsRows,
-      kickoff,
-      isHome ? team.name : opponent.name,
-      isHome ? opponent.name : team.name
-    );
-
-    if (odds) {
-      const oneXtwo = implied1X2(odds.avgH, odds.avgD, odds.avgA);
-      const ou = impliedOver25(odds.avgO25, odds.avgU25);
-      if (oneXtwo) pWin = isHome ? oneXtwo.pH : oneXtwo.pA;
-      if (ou) pOver25 = ou.pOver25;
-    }
-  }
-
-  const atk = isHome ? team?.strength_attack_home ?? 3 : team?.strength_attack_away ?? 3;
-  const def = isHome ? team?.strength_defence_home ?? 3 : team?.strength_defence_away ?? 3;
-  const strengthFactor = (atk / 3) * 0.65 + (def / 3) * 0.35;
-
-  const pos = Number(p.element_type);
-  const posAtk = pos === 4 ? 1.25 : pos === 3 ? 1.15 : pos === 2 ? 0.85 : 0.65;
-
-  // If odds missing, use difficulty fallback
-  const diffFactor = fallbackDiffFactor(diff);
-
-  const goalsBoost = pOver25 == null ? 1.0 : (0.7 + 0.9 * pOver25);
-  const winBoost = pWin == null ? 1.0 : (0.8 + 0.6 * pWin);
-  const defBoost =
-    pos <= 2
-      ? (pOver25 == null ? 1.0 : (0.9 + 0.8 * (1 - pOver25)) * (pWin == null ? 1.0 : (0.9 + 0.6 * pWin)))
-      : 1;
-
-  const base = (form * 0.65 + xgiPerGame * 8.8) * posAtk;
-  const proj =
-    base *
-    minutesFactor(minutes) *
-    strengthFactor *
-    goalsBoost *
-    winBoost *
-    defBoost *
-    diffFactor;
-
-  return clamp(Number(proj.toFixed(3)), 0, 15);
-}
 
 const formations = [
   { def: 3, mid: 4, fwd: 3 },
@@ -128,7 +62,7 @@ const formations = [
 function bestXIValue(squad: any[], gw: number, fixtures: any[], bootstrap: any, oddsRows: any[]) {
   const scored = squad.map((p) => {
     const fx = fixtureForTeamGW(fixtures, p.team, gw);
-    return { p, pts: projectPlayerGw(p, fx, bootstrap, oddsRows) };
+    return { p, pts: xp(p, gw) };
   });
 
   const gk = scored.filter((x) => x.p.element_type === 1).sort((a, b) => b.pts - a.pts);
@@ -163,6 +97,8 @@ export async function GET(req: Request) {
       fetchUpcomingOdds(),
       fetchJson(`/entry/${entry}/`),
     ]);
+  XP = modelFor(bootstrap, fixtures);
+  const startGW = targetGW(bootstrap);
 
     const currentEvent =
       bootstrap.events.find((e: any) => e.is_current)?.id ??
@@ -179,7 +115,7 @@ export async function GET(req: Request) {
     const squadIds = new Set(squad.map((p: any) => p.id));
 
     const bank = Number(entryInfo?.last_deadline_bank ?? 0);
-    const gwList = Array.from({ length: horizon }, (_, i) => currentEvent + i);
+    const gwList = Array.from({ length: horizon }, (_, i) => startGW + i);
 
     const baseline = Number(
       gwList.reduce((s, gw) => s + bestXIValue(squad, gw, fixtures, bootstrap, oddsRows), 0).toFixed(3)
@@ -195,7 +131,7 @@ export async function GET(req: Request) {
         const pk = picks.find((x) => x.element === p.id);
         const selling = Number(pk?.selling_price ?? p.now_cost);
         const tot = Number(
-          gwList.reduce((s, gw) => s + projectPlayerGw(p, fixtureForTeamGW(fixtures, p.team, gw), bootstrap, oddsRows), 0).toFixed(3)
+          gwList.reduce((s, gw) => s + xp(p, gw), 0).toFixed(3)
         );
         const flagRisk =
           (p.chance_of_playing_next_round != null && Number(p.chance_of_playing_next_round) < 100) ||
@@ -217,7 +153,7 @@ export async function GET(req: Request) {
         .filter((p) => p.element_type === pos)
         .map((p) => {
           const tot = Number(
-            gwList.reduce((s, gw) => s + projectPlayerGw(p, fixtureForTeamGW(fixtures, p.team, gw), bootstrap, oddsRows), 0).toFixed(3)
+            gwList.reduce((s, gw) => s + xp(p, gw), 0).toFixed(3)
           );
           return { p, tot };
         })

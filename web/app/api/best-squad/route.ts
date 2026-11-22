@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { modelFor, targetGW, type Model } from "../_lib/xpts";
 import { FPL_HEADERS } from "../_lib/picks";
+
+// shared expected-points model (app/api/_lib/xpts.ts), built once per request
+let XP: Model | null = null;
+const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -65,28 +71,11 @@ function getFixture(fixtures: any[], teamId: number, gw: number) {
   };
 }
 
-function projectGW(p: any, fx: any | null) {
-  // “xPoints-ish” proxy: form + xGI (if provided) + mins + risk + fixture
-  const base =
-    Number(p.form || 0) * 0.9 +
-    Number(p.expected_goal_involvements || 0) * 8;
 
-  const pts =
-    base *
-    minutesMultiplier(Number(p.minutes || 0)) *
-    riskMultiplier(p) *
-    posMultiplier(Number(p.element_type)) *
-    diffMultiplier(Number(fx?.difficulty ?? 3));
 
-  return clamp(Number(pts.toFixed(3)), 0, 15);
-}
-
-function projectHorizon(p: any, gwStart: number, horizon: number, fixtures: any[]) {
+function projectHorizon(p: any, gwStart: number, horizon: number, _fixtures: any[]) {
   let sum = 0;
-  for (let i = 0; i < horizon; i++) {
-    const fx = getFixture(fixtures, p.team, gwStart + i);
-    sum += projectGW(p, fx);
-  }
+  for (let i = 0; i < horizon; i++) sum += xp(p, gwStart + i);
   return Number(sum.toFixed(2));
 }
 // -----------------------------------------------------------
@@ -106,8 +95,7 @@ function bestXIPlusCaptain(
   fixtures: any[]
 ): { total: number; xi: any[]; bench: any[]; captain: any } {
   const scored = squad.map((p) => {
-    const fx = getFixture(fixtures, p.team, gw);
-    return { p, pts: projectGW(p, fx) };
+    return { p, pts: xp(p, gw) };
   });
 
   const gk = scored.filter((x) => x.p.element_type === 1).sort((a, b) => b.pts - a.pts);
@@ -167,11 +155,10 @@ export async function GET(req: Request) {
     fetchJson("/bootstrap-static/"),
     fetchJson("/fixtures/"),
   ]);
+  XP = modelFor(bootstrap, fixtures);
+  const startGW = targetGW(bootstrap);
 
-  const currentEvent =
-    bootstrap.events.find((e: any) => e.is_current)?.id ??
-    bootstrap.events.find((e: any) => e.is_next)?.id ??
-    1;
+  const currentEvent = startGW;
 
   const teamsById = new Map<number, any>();
   for (const t of bootstrap.teams) teamsById.set(t.id, t);

@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
+import { modelFor, targetGW, type Model } from "../_lib/xpts";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
+
+// shared expected-points model (app/api/_lib/xpts.ts), built once per request
+let XP: Model | null = null;
+const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -61,20 +67,7 @@ function getFixture(fixtures: any[], teamId: number, gw: number) {
   };
 }
 
-function projectGW(p: any, fx: any | null) {
-  const base =
-    Number(p.form || 0) * 0.9 +
-    Number(p.expected_goal_involvements || 0) * 8;
 
-  const pts =
-    base *
-    minutesMultiplier(Number(p.minutes || 0)) *
-    riskMultiplier(p) *
-    posMultiplier(Number(p.element_type)) *
-    diffMultiplier(Number(fx?.difficulty ?? 3));
-
-  return clamp(Number(pts.toFixed(3)), 0, 15);
-}
 
 function riskTag(p: any) {
   if (p.status && p.status !== "a") return "injury";
@@ -120,6 +113,8 @@ async function buildDashboard(entry: string) {
     fetchJson("/fixtures/"),
     fetchJson(`/entry/${entry}/`),
   ]);
+  XP = modelFor(bootstrap, fixtures);
+  const startGW = targetGW(bootstrap);
 
   const currentEvent =
     bootstrap.events.find((e: any) => e.is_current)?.id ??
@@ -144,7 +139,7 @@ async function buildDashboard(entry: string) {
       if (!raw) return null;
 
       const team = teamsById.get(raw.team);
-      const fx = getFixture(fixtures, raw.team, currentEvent);
+      const fx = getFixture(fixtures, raw.team, startGW);
       const opp = fx ? teamsById.get(fx.oppId) : null;
 
       return {
@@ -173,9 +168,11 @@ async function buildDashboard(entry: string) {
   const captaincy = squad
     .map((sp: any) => {
       const raw = elementsById.get(sp.id);
-      const fx = getFixture(fixtures, raw.team, currentEvent);
-      const xPts = projectGW(raw, fx);
+      const pr = XP!.predict(raw, startGW);
+      const xPts = pr.pts;
       return {
+        reasons: pr.reasons,
+        parts: pr.parts,
         id: sp.id,
         name: sp.name,
         teamShort: sp.teamShort,
@@ -204,6 +201,7 @@ async function buildDashboard(entry: string) {
   return NextResponse.json({
     entry,
     currentEvent,
+    predictionGW: startGW,
     meta,
     squad,
     captaincy,
