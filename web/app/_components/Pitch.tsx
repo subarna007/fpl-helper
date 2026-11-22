@@ -11,6 +11,8 @@ type SquadPlayer = {
   price?: number;
   nextFixture?: { isHome: boolean; oppShort: string; difficulty: number } | null;
   risk?: string;
+  caption?: string; // replaces the fixture/price line, e.g. live points
+  captionClass?: string;
 };
 
 function posNum(p: SquadPlayer) {
@@ -93,10 +95,12 @@ function PlayerSpot({
       <span
         className={[
           "tabular w-full rounded-b-md px-1 py-0.5 text-[10px] font-semibold sm:text-[11px]",
-          fx ? diffClass(fx.difficulty ?? 3) : "bg-white text-ink",
+          p.caption !== undefined ? (p.captionClass ?? "bg-white text-ink") : fx ? diffClass(fx.difficulty ?? 3) : "bg-white text-ink",
         ].join(" ")}
       >
-        {fx
+        {p.caption !== undefined
+          ? p.caption
+          : fx
           ? `${fx.oppShort} (${fx.isHome ? "H" : "A"})`
           : fx === undefined && typeof p.price === "number"
           ? `£${(p.price / 10).toFixed(1)}m`

@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import AppShell from "./_components/AppShell";
 import Pitch from "./_components/Pitch";
 import Widgets from "./_components/Widgets";
 import Card from "./_components/Card";
+import Segmented from "./_components/Segmented";
+import GameweekView from "./_components/GameweekView";
 import { useDashboard } from "./_state/DashboardContext";
 import { ArrowIcon, InfoIcon, PlanIcon, SwapIcon, StarIcon } from "./_components/Icons";
 
@@ -25,6 +28,7 @@ const nextSteps = [
 
 export default function Page() {
   const { entry, setEntry, savedEntry, data, loading, error, load } = useDashboard();
+  const [tab, setTab] = useState<"live" | "next" | "squad">("live");
 
   // reopening a saved team
   if (!data && loading && savedEntry) {
@@ -139,7 +143,22 @@ export default function Page() {
     <AppShell
       title={heading}
       subtitle={`${m.manager ? `${m.manager}, ` : ""}gameweek ${data.currentEvent}`}
+      right={
+        <Segmented
+          label="View"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "live", label: "Points" },
+            { value: "next", label: "Next GW" },
+            { value: "squad", label: "Squad" },
+          ]}
+        />
+      }
     >
+      {tab !== "squad" ? (
+        <GameweekView entry={String(data.entry)} mode={tab} />
+      ) : (
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="grid content-start gap-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -182,6 +201,7 @@ export default function Page() {
           </Card>
         </div>
       </div>
+      )}
     </AppShell>
   );
 }
