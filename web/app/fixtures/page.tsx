@@ -222,11 +222,11 @@ export default function FixturesPage() {
                   Players with a hard next three gameweeks are flagged.
                 </p>
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[560px] border-separate border-spacing-1 text-sm">
+                  <table className="min-w-[560px] border-separate border-spacing-1 text-sm">
                     <thead>
                       <tr className="text-left text-xs text-ink-2">
                         <th className="font-medium">Player</th>
-                        {gws.map((g) => <th key={g} className="text-center font-medium">GW {g}</th>)}
+                        {gws.map((g) => <th key={g} className="w-16 text-center font-medium">GW {g}</th>)}
                       </tr>
                     </thead>
                     <tbody>
@@ -241,7 +241,7 @@ export default function FixturesPage() {
                               <span className="ml-1 rounded bg-turf px-1 text-[10px] font-semibold text-pitch">good run</span>
                             ) : null}
                           </td>
-                          {cells.map((c) => <td key={c.gw} className="w-14"><FixtureCell cell={c} mode={m} /></td>)}
+                          {cells.map((c) => <td key={c.gw} className="w-16 min-w-16"><FixtureCell cell={c} mode={m} /></td>)}
                         </tr>
                       ))}
                     </tbody>
@@ -272,11 +272,11 @@ export default function FixturesPage() {
                 ) : null}
               </div>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[560px] border-separate border-spacing-1 text-sm">
+                <table className="min-w-[560px] border-separate border-spacing-1 text-sm">
                   <thead>
                     <tr className="text-left text-xs text-ink-2">
                       <th className="font-medium">Team</th>
-                      {gws.map((g) => <th key={g} className="text-center font-medium">GW {g}</th>)}
+                      {gws.map((g) => <th key={g} className="w-16 text-center font-medium">GW {g}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -291,7 +291,7 @@ export default function FixturesPage() {
                             </span>
                           ) : null}
                         </td>
-                        {t.cells.map((c) => <td key={c.gw} className="w-14"><FixtureCell cell={c} mode={mode} /></td>)}
+                        {t.cells.map((c) => <td key={c.gw} className="w-16 min-w-16"><FixtureCell cell={c} mode={mode} /></td>)}
                       </tr>
                     ))}
                   </tbody>
