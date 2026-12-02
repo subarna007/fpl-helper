@@ -176,12 +176,14 @@ async function build(entry: string) {
     });
     const starters = players.filter((p) => p.starter);
     const best = [...starters].sort((a, b) => b.projected - a.projected);
+    const cap = starters.find((p) => p.isCaptain) ?? best[0];
     nextOut = {
       gw: next.id,
       name: next.name,
       deadline: next.deadline_time,
+      // your lineup as it is now, with your own captain's points doubled
       projectedTotal: Number(
-        (starters.reduce((s, p) => s + p.projected, 0) + (best[0]?.projected ?? 0)).toFixed(1)
+        (starters.reduce((s, p) => s + p.projected, 0) + (cap?.projected ?? 0)).toFixed(1)
       ),
       suggestedCaptain: best[0] ? { id: best[0].id, name: best[0].name, projected: best[0].projected } : null,
       suggestedVice: best[1] ? { id: best[1].id, name: best[1].name, projected: best[1].projected } : null,

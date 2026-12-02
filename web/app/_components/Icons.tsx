@@ -102,3 +102,12 @@ export function InfoIcon(p: IconProps) {
     </Svg>
   );
 }
+
+export function GridIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="3.5" y="4" width="17" height="16" rx="2" />
+      <path d="M3.5 9.5h17M3.5 14.5h17M9 4v16M14.5 4v16" />
+    </Svg>
+  );
+}

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDashboard } from "../_state/DashboardContext";
-import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon } from "./Icons";
+import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon, GridIcon } from "./Icons";
 
 const tabs = [
   { href: "/", label: "My team", Icon: PitchIcon },
   { href: "/plan", label: "Planner", Icon: PlanIcon },
   { href: "/transfers", label: "Transfers", Icon: SwapIcon },
+  { href: "/fixtures", label: "Fixtures", Icon: GridIcon },
   { href: "/best-squad", label: "Best squad", Icon: StarIcon },
   { href: "/players", label: "Players", Icon: SearchIcon },
 ];
@@ -45,7 +46,7 @@ export default function AppShell({
             <span className="font-display text-xl font-bold tracking-wide">FPL Helper</span>
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
             {tabs.map(({ href, label, Icon }) => {
               const active = isActive(path, href);
               return (
@@ -54,7 +55,7 @@ export default function AppShell({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "flex items-center gap-2 rounded-full px-3.5 py-2 text-[15px] font-medium transition",
+                    "flex items-center gap-2 rounded-full px-3 py-2 text-[15px] font-medium transition",
                     active ? "bg-white text-ink" : "text-white/75 hover:bg-white/10 hover:text-white",
                   ].join(" ")}
                 >
@@ -83,7 +84,7 @@ export default function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-12 md:pt-8">
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 md:pt-8">
         {title ? (
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -106,9 +107,9 @@ export default function AppShell({
       {/* bottom tab bar on phones */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {tabs.map(({ href, label, Icon }) => {
             const active = isActive(path, href);
             return (
@@ -117,7 +118,7 @@ export default function AppShell({
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition",
+                  "relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition sm:text-[11px]",
                   active ? "text-pitch" : "text-ink-2",
                 ].join(" ")}
               >

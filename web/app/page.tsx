@@ -142,7 +142,9 @@ export default function Page() {
   return (
     <AppShell
       title={heading}
-      subtitle={`${m.manager ? `${m.manager}, ` : ""}gameweek ${data.currentEvent}`}
+      subtitle={`${m.manager ? `${m.manager}, ` : ""}${
+        tab === "next" ? `planning gameweek ${data.predictionGW ?? data.currentEvent + 1}` : `gameweek ${data.currentEvent}`
+      }`}
       right={
         <Segmented
           label="View"

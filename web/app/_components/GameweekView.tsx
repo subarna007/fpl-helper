@@ -234,15 +234,14 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
         ? "bg-white text-ink"
         : "bg-white/70 text-ink-2",
     }));
-    const notStarted = c.players.filter((p: any) => p.starter && !p.played && !p.playing && !p.noFixture);
 
     return (
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="grid content-start gap-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label={`${c.name} points`} value={c.livePoints} strong />
-            <Stat label="Average" value={c.averageScore || "–"} />
-            <Stat label="Highest" value={c.highestScore || "–"} />
+            <Stat label="Average" value={c.averageScore || <span className="text-base font-semibold text-ink-2">Out when GW ends</span>} />
+            <Stat label="Highest" value={c.highestScore || <span className="text-base font-semibold text-ink-2">Not yet</span>} />
             <Stat label="Bench" value={c.benchPoints} />
           </div>
           <Card className="overflow-hidden">
@@ -284,7 +283,9 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
                     <span className="w-20 truncate text-xs text-ink-2">
                       {p.fixtures.map((f: Fx) => fxLabel(f)).join(", ") || "No game"}
                     </span>
-                    <span className="tabular w-10 text-right text-xs text-ink-2">{p.minutes}&prime;</span>
+                    <span className="tabular w-20 text-right text-xs text-ink-2">
+                      {p.playing || p.played ? <>{p.minutes}&prime;</> : p.noFixture ? "–" : kickoff(p.fixtures[0]?.kickoff ?? null)}
+                    </span>
                     <span className="tabular w-8 text-right font-display text-lg font-bold">{p.points}</span>
                   </li>
                 ))}
@@ -296,21 +297,6 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
               </p>
             </div>
           </Card>
-          {notStarted.length ? (
-            <Card>
-              <div className="p-5">
-                <div className="font-display text-lg font-bold">Still to play</div>
-                <ul className="mt-2 grid gap-1 text-sm">
-                  {notStarted.map((p: any) => (
-                    <li key={p.id} className="flex justify-between">
-                      <span>{p.name}</span>
-                      <span className="text-ink-2">{p.fixtures.map((f: Fx) => `${fxLabel(f)} ${kickoff(f.kickoff)}`).join(", ")}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          ) : null}
         </div>
       </div>
     );
@@ -324,22 +310,215 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
       </Card>
     );
   }
-  const squad = n.players.map((p: any) => ({
-    ...p,
-    caption: p.fixtures.length ? p.fixtures.map((f: Fx) => fxLabel(f)).join(" + ") : "No game",
-    captionClass: p.fixtures.length ? diffClass(p.fixtures[0].difficulty) : "bg-white text-ink-2",
+  return <NextView key={`${n.gw}-${n.players.map((p: any) => p.id).join(",")}`} n={n} />;
+}
+
+// ---------- Next gameweek: a lineup you can change to see the projected points ----------
+
+type Lineup = { order: number[]; cap: number | null; vice: number | null };
+
+const posOf = (byId: Map<number, any>, id: number) => Number(byId.get(id)?.pos ?? 0);
+
+function legalXI(byId: Map<number, any>, ids: number[]) {
+  const c = [0, 0, 0, 0, 0];
+  for (const id of ids) c[posOf(byId, id)]++;
+  return c[1] === 1 && c[2] >= 3 && c[3] >= 2 && c[4] >= 1;
+}
+
+function lineupTotal(byId: Map<number, any>, l: Lineup) {
+  const xi = l.order.slice(0, 11);
+  const sum = xi.reduce((s, id) => s + Number(byId.get(id)?.projected ?? 0), 0);
+  const cap = l.cap != null && xi.includes(l.cap) ? l.cap : null;
+  return sum + (cap != null ? Number(byId.get(cap)?.projected ?? 0) : 0);
+}
+
+// the best legal XI: the best goalkeeper, 3 DEF, 2 MID, 1 FWD, then the four best others
+function bestLineup(byId: Map<number, any>, ids: number[]): Lineup {
+  const pts = (id: number) => Number(byId.get(id)?.projected ?? 0);
+  const by = (pos: number) => ids.filter((id) => posOf(byId, id) === pos).sort((a, b) => pts(b) - pts(a));
+  const gk = by(1), def = by(2), mid = by(3), fwd = by(4);
+  const core = [gk[0], ...def.slice(0, 3), ...mid.slice(0, 2), fwd[0]].filter((x) => x != null);
+  const rest = [...def.slice(3), ...mid.slice(2), ...fwd.slice(1)].sort((a, b) => pts(b) - pts(a));
+  const xi = [...core, ...rest.slice(0, 4)];
+  const benchOut = rest.slice(4);
+  const order = [...xi, ...gk.slice(1), ...benchOut];
+  const byPts = [...xi].sort((a, b) => pts(b) - pts(a));
+  return { order, cap: byPts[0] ?? null, vice: byPts[1] ?? null };
+}
+
+// keep the captain and vice in the XI after a swap
+function fixArmbands(byId: Map<number, any>, l: Lineup): Lineup {
+  const xi = l.order.slice(0, 11);
+  const byPts = [...xi].sort((a, b) => Number(byId.get(b)?.projected ?? 0) - Number(byId.get(a)?.projected ?? 0));
+  let cap = l.cap, vice = l.vice;
+  if (cap == null || !xi.includes(cap)) cap = vice != null && xi.includes(vice) ? vice : byPts[0];
+  if (vice == null || !xi.includes(vice) || vice === cap) vice = byPts.find((id) => id !== cap) ?? null;
+  return { order: l.order, cap, vice };
+}
+
+// the result of tapping a then b, or null if FPL would not allow it
+function trySwap(byId: Map<number, any>, l: Lineup, a: number, b: number): Lineup | null {
+  const ia = l.order.indexOf(a), ib = l.order.indexOf(b);
+  if (ia < 0 || ib < 0 || ia === ib) return null;
+  const aXI = ia < 11, bXI = ib < 11;
+  if (aXI && bXI) return null; // both already start
+  if (!aXI && !bXI) {
+    // reorder the bench; the substitute goalkeeper always sits first
+    if (posOf(byId, a) === 1 || posOf(byId, b) === 1) return null;
+  }
+  const order = [...l.order];
+  order[ia] = b;
+  order[ib] = a;
+  if (!legalXI(byId, order.slice(0, 11))) return null;
+  return fixArmbands(byId, { ...l, order });
+}
+
+function NextView({ n }: { n: any }) {
+  const byId = new Map<number, any>();
+  for (const p of n.players) byId.set(p.id, p);
+  const initial: Lineup = {
+    order: [...n.players].sort((a: any, b: any) => a.slot - b.slot).map((p: any) => p.id),
+    cap: n.players.find((p: any) => p.isCaptain)?.id ?? null,
+    vice: n.players.find((p: any) => p.isVice)?.id ?? null,
+  };
+  const [lineup, setLineup] = useState<Lineup>(initial);
+  const [selected, setSelected] = useState<number | null>(null);
+
+  const original = lineupTotal(byId, initial);
+  const total = lineupTotal(byId, lineup);
+  const best = bestLineup(byId, initial.order);
+  const bestTotal = lineupTotal(byId, best);
+  const changed = JSON.stringify(lineup) !== JSON.stringify(initial);
+  const xiNow = lineup.order.slice(0, 11);
+
+  // what the best lineup changes compared with the lineup on screen
+  const bestXi = best.order.slice(0, 11);
+  const startIn = bestXi.filter((id) => !xiNow.includes(id)).map((id) => byId.get(id)?.name);
+  const benchOut = xiNow.filter((id) => !bestXi.includes(id)).map((id) => byId.get(id)?.name);
+  const capChange = best.cap !== lineup.cap ? byId.get(best.cap ?? -1)?.name : null;
+  const gain = bestTotal - total;
+
+  function tap(id: number) {
+    if (selected == null) return setSelected(id);
+    if (selected === id) return setSelected(null);
+    const next = trySwap(byId, lineup, selected, id);
+    if (next) {
+      setLineup(next);
+      setSelected(null);
+    } else {
+      setSelected(id);
+    }
+  }
+
+  const dimIds = new Set<number>();
+  if (selected != null) {
+    for (const id of lineup.order) if (id !== selected && !trySwap(byId, lineup, selected, id)) dimIds.add(id);
+  }
+  const selIsStarter = selected != null && xiNow.includes(selected);
+
+  const squad = lineup.order.map((id) => {
+    const p = byId.get(id);
+    const fx = p.fixtures.length ? p.fixtures.map((f: Fx) => fxLabel(f)).join(" + ") : "No game";
+    return {
+      ...p,
+      caption: `${fx} · ${Number(p.projected).toFixed(1)}`,
+      captionClass: p.fixtures.length ? diffClass(p.fixtures[0].difficulty) : "bg-white text-ink-2",
+    };
+  });
+  const listed = lineup.order.map((id, i) => ({
+    ...byId.get(id),
+    starter: i < 11,
+    isCaptain: id === lineup.cap,
+    isVice: id === lineup.vice,
   }));
 
+  const delta = total - original;
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
       <div className="grid content-start gap-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Stat label={`${n.name} deadline`} value={<Countdown to={n.deadline} />} strong />
-          <Stat label="Projected points" value={n.projectedTotal} />
-          <Stat label="Suggested captain" value={<span className="text-2xl">{n.suggestedCaptain?.name ?? "–"}</span>} />
+          <Stat
+            label={changed ? "Projected points (your changes)" : "Projected points"}
+            value={
+              <span>
+                {total.toFixed(1)}
+                {changed && Math.abs(delta) >= 0.05 ? (
+                  <span className={`ml-2 text-base ${delta > 0 ? "text-pitch" : "text-red-700"}`}>
+                    {delta > 0 ? "+" : ""}{delta.toFixed(1)}
+                  </span>
+                ) : null}
+              </span>
+            }
+          />
+          <Stat label="Best captain" value={<span className="text-2xl">{byId.get(best.cap ?? -1)?.name ?? "–"}</span>} />
         </div>
+
+        {gain >= 0.1 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pitch/30 bg-turf px-4 py-3 text-sm">
+            <div>
+              <b>Best lineup scores +{gain.toFixed(1)} more.</b>{" "}
+              {startIn.length ? `Start ${startIn.join(", ")} instead of ${benchOut.join(", ")}. ` : ""}
+              {capChange ? `Captain ${capChange}.` : ""}
+            </div>
+            <button
+              type="button"
+              onClick={() => { setLineup(best); setSelected(null); }}
+              className="rounded-full bg-pitch px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-pitch-dark"
+            >
+              Use best lineup
+            </button>
+          </div>
+        ) : null}
+
         <Card className="overflow-hidden">
-          <Pitch squad={squad} captainId={squad.find((p: any) => p.isCaptain)?.id} viceCaptainId={squad.find((p: any) => p.isVice)?.id} showLegend={false} />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2.5 text-xs">
+            <span className="text-ink-2">
+              {selected == null
+                ? "Tap a player, then tap who to swap him with."
+                : selIsStarter
+                ? `${byId.get(selected)?.name} selected: tap a bench player to swap, or set the armband.`
+                : `${byId.get(selected)?.name} selected: tap a starter to bring him on, or a bench player to reorder.`}
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {selIsStarter ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setLineup(fixArmbands(byId, { ...lineup, cap: selected, vice: lineup.cap === selected ? lineup.vice : lineup.vice === selected ? lineup.cap : lineup.vice })); setSelected(null); }}
+                    className="rounded-full bg-ink px-3 py-1 font-semibold text-white"
+                  >
+                    Make captain
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLineup(fixArmbands(byId, { ...lineup, vice: selected, cap: lineup.cap === selected ? lineup.vice : lineup.cap })); setSelected(null); }}
+                    className="rounded-full border border-ink px-3 py-1 font-semibold"
+                  >
+                    Make vice
+                  </button>
+                </>
+              ) : null}
+              {changed ? (
+                <button
+                  type="button"
+                  onClick={() => { setLineup(initial); setSelected(null); }}
+                  className="rounded-full border border-line px-3 py-1 font-semibold text-ink-2 hover:border-pitch hover:text-pitch"
+                >
+                  Reset to my team
+                </button>
+              ) : null}
+            </span>
+          </div>
+          <Pitch
+            squad={squad}
+            captainId={lineup.cap}
+            viceCaptainId={lineup.vice}
+            showLegend={false}
+            onSelect={tap}
+            selectedId={selected}
+            dimIds={dimIds}
+          />
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-line bg-white px-3 py-2.5 text-[11px] text-ink-2">
             <span>Opponent coloured by difficulty:</span>
             {[2, 3, 4, 5].map((d) => (
@@ -348,6 +527,7 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
                 {d === 2 ? "easy" : d === 3 ? "medium" : d === 4 ? "hard" : "very hard"}
               </span>
             ))}
+            <span>· number = projected points</span>
           </div>
         </Card>
       </div>
@@ -357,11 +537,11 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
           <div className="p-5">
             <div className="font-display text-lg font-bold">Projected points, {n.name}</div>
             <p className="mt-1 text-xs text-ink-2">
-              Your current squad. Make changes in the official FPL app before the deadline,{" "}
+              Changes here are only a preview. Make them in the official FPL app before the deadline,{" "}
               {new Date(n.deadline).toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" })}.
             </p>
             <ul className="mt-3 divide-y divide-line">
-              {[...n.players].sort((a: any, b: any) => b.projected - a.projected).map((p: any) => (
+              {[...listed].sort((a: any, b: any) => b.projected - a.projected).map((p: any) => (
                 <PlayerForecast key={p.id} p={p} />
               ))}
             </ul>

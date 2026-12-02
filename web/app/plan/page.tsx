@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import AppShell from "../_components/AppShell";
 import Card from "../_components/Card";
+import Segmented from "../_components/Segmented";
+import { useDashboard } from "../_state/DashboardContext";
 
 type Plan = {
   label: string;
@@ -44,7 +47,7 @@ function RecBadge({ rec }: { rec: string }) {
       : "bg-red-50 border-red-200 text-red-800";
 
   const label =
-    rec === "roll" ? "ROLL TRANSFER"
+    rec === "roll" ? "SAVE TRANSFER"
     : rec === "use_transfer" ? "USE 1 TRANSFER"
     : "TAKE -4 HIT";
 
@@ -52,7 +55,7 @@ function RecBadge({ rec }: { rec: string }) {
 }
 
 export default function PlanPage() {
-  const [entry, setEntry] = useState("");
+  const { savedEntry } = useDashboard();
   const [horizon, setHorizon] = useState<3 | 5>(5);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -60,30 +63,17 @@ export default function PlanPage() {
 
   const [openPlan, setOpenPlan] = useState<number>(0);
 
-  // open with the team that was used last, and plan straight away
-  useEffect(() => {
-    const saved = localStorage.getItem("fpl_entry");
-    if (saved) {
-      setEntry(saved);
-      load(saved);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  async function load(id?: string) {
-    const value = (id ?? entry).trim();
-    if (!value) return;
+  async function load() {
+    if (!savedEntry) return;
     setLoading(true);
     setErr(null);
     setData(null);
-
+    setOpenPlan(0);
     try {
-      const res = await fetch(`/api/plan?entry=${encodeURIComponent(value)}&horizon=${horizon}`);
-      const text = await res.text();
-      if (!res.ok) throw new Error(text.slice(0, 220));
-      const json = JSON.parse(text);
+      const res = await fetch(`/api/plan?entry=${encodeURIComponent(savedEntry)}&horizon=${horizon}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Could not make plans for that team.");
       setData(json);
-      localStorage.setItem("fpl_entry", value);
     } catch (e: any) {
       setErr(e?.message ?? "Unknown error");
     } finally {
@@ -91,67 +81,46 @@ export default function PlanPage() {
     }
   }
 
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedEntry, horizon]);
+
   const plans: Plan[] = useMemo(() => data?.plans ?? [], [data]);
   const active = plans[openPlan] ?? null;
 
   return (
     <AppShell
       title="Planner"
-      subtitle="Roll your transfer, make one, or take a -4 hit: each plan is scored by your best XI and captain over the next gameweeks."
+      subtitle="Save your transfer, make one, or take a -4 hit: each plan is scored by your best XI and captain over the next gameweeks."
       right={
-        <div className="rounded-2xl border border-line bg-white p-3 shadow-sm">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[220px]">
-              <div className="text-[11px] font-medium text-ink-2">Team ID</div>
-              <input
-                value={entry}
-                onChange={(e) => setEntry(e.target.value)}
-                placeholder="e.g. 28935"
-                className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm outline-none transition focus:border-pitch focus:ring-4 focus:ring-pitch/15"
-              />
-            </div>
-
-            <div className="w-[140px]">
-              <div className="text-[11px] font-medium text-ink-2">Horizon</div>
-              <select
-                className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-                value={horizon}
-                onChange={(e) => setHorizon(Number(e.target.value) as any)}
-              >
-                <option value={3}>Next 3 GWs</option>
-                <option value={5}>Next 5 GWs</option>
-              </select>
-            </div>
-
-            <button
-              onClick={() => load()}
-              disabled={!entry.trim() || loading}
-              className="rounded-xl bg-pitch px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pitch-dark disabled:opacity-50"
-            >
-              {loading ? "Planning…" : "Make plans"}
-            </button>
-          </div>
-
-          {err && (
-            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-              {err}
-            </div>
-          )}
-
-          {data && (
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-2">
-              <span className="rounded-full border bg-paper px-2 py-0.5">GW {data.currentEvent}</span>
-              <span className="rounded-full border bg-paper px-2 py-0.5">
-                Bank £{(data.bank / 10).toFixed(1)}m
-              </span>
-              <span className="rounded-full border bg-paper px-2 py-0.5">
-                Baseline {data.baseline}
-              </span>
-            </div>
-          )}
-        </div>
+        <Segmented
+          label="Gameweeks to look ahead"
+          value={horizon}
+          onChange={(v) => setHorizon(v)}
+          options={[
+            { value: 3, label: "Next 3 GWs" },
+            { value: 5, label: "Next 5 GWs" },
+          ]}
+        />
       }
     >
+      {!savedEntry ? (
+        <Card>
+          <div className="p-5 text-sm text-ink-2">
+            <Link href="/" className="font-semibold text-pitch hover:underline">Enter your team ID</Link> first to make plans.
+          </div>
+        </Card>
+      ) : null}
+      {err ? (
+        <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</div>
+      ) : null}
+      {loading ? (
+        <div className="grid gap-5 lg:grid-cols-[420px_1fr]">
+          <div className="skeleton h-72" />
+          <div className="skeleton h-72" />
+        </div>
+      ) : null}
       {data && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
@@ -159,11 +128,14 @@ export default function PlanPage() {
               <RecBadge rec={data.recommendation} />
               <span className="text-sm font-semibold text-ink">{data.reason}</span>
             </div>
-            <div className="text-xs text-ink-2">{data.modelNote}</div>
+            <div className="text-xs text-ink-2">
+              {data.modelNote} Money in the bank: £{(data.bank / 10).toFixed(1)}m.
+            </div>
           </div>
         </div>
       )}
 
+      {data ? (
       <div className="grid gap-5 lg:grid-cols-[420px_1fr]">
         {/* Left: Plan cards */}
         <div className="grid gap-4">
@@ -199,7 +171,7 @@ export default function PlanPage() {
                 <div className="mt-4 space-y-2">
                   {p.transfers.length === 0 ? (
                     <div className="rounded-xl border bg-paper p-3 text-sm text-ink-2">
-                      Roll transfer
+                      Save the transfer
                     </div>
                   ) : (
                     p.transfers.map((t, i) => (
@@ -219,7 +191,7 @@ export default function PlanPage() {
                 <div className="mt-4 rounded-xl border bg-paper p-3">
                   <div className="text-xs font-semibold text-ink-2">Why</div>
                   <ul className="mt-2 space-y-1 text-xs text-ink-2 list-disc pl-4">
-                    {p.why.slice(0, 3).map((w, i) => (
+                    {p.why.slice(0, 5).map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}
                   </ul>
@@ -323,7 +295,7 @@ export default function PlanPage() {
                   </div>
 
                   <div>
-                    <div className="text-xs font-semibold text-ink-2">Bench (top 3)</div>
+                    <div className="text-xs font-semibold text-ink-2">Bench</div>
                     <div className="mt-2 space-y-2">
                       {active.byGW[0].bench.map((p) => (
                         <div key={p.id} className="flex items-center justify-between rounded-xl border p-3">
@@ -338,9 +310,6 @@ export default function PlanPage() {
                       ))}
                     </div>
 
-                    <div className="mt-4 rounded-xl border bg-paper p-4 text-xs text-ink-2">
-                      Next upgrade: bench order + autosub simulation (production feature).
-                    </div>
                   </div>
                 </div>
               ) : (
@@ -350,6 +319,7 @@ export default function PlanPage() {
           </Card>
         </div>
       </div>
+      ) : null}
     </AppShell>
   );
 }

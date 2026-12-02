@@ -44,25 +44,37 @@ function Shirt({ gk }: { gk: boolean }) {
   );
 }
 
+type Pick = {
+  onSelect?: (id: number) => void;
+  selectedId?: number | null;
+  dimIds?: Set<number>;
+};
+
 function PlayerSpot({
   p,
   isCaptain,
   isVice,
   bench = false,
+  onSelect,
+  selectedId,
+  dimIds,
 }: {
   p: SquadPlayer;
   isCaptain: boolean;
   isVice: boolean;
   bench?: boolean;
-}) {
+} & Pick) {
   const fx = p.nextFixture;
   const flagged = p.risk && p.risk !== "ok";
-  return (
-    <Link
-      href={`/player/${p.id}`}
-      className="group relative flex w-[76px] flex-col items-center text-center transition hover:-translate-y-0.5 sm:w-[96px]"
-      title={`${p.name}: open player page`}
-    >
+  const selected = selectedId === p.id;
+  const dim = dimIds?.has(p.id) ?? false;
+  const cls = [
+    "group relative flex w-[76px] flex-col items-center rounded-lg text-center transition sm:w-[96px]",
+    selected ? "-translate-y-1 ring-4 ring-gold ring-offset-2 ring-offset-transparent" : "hover:-translate-y-0.5",
+    dim ? "opacity-40" : "",
+  ].join(" ");
+  const inner = (
+    <>
       <span className="relative">
         <Shirt gk={posNum(p) === 1} />
         {isCaptain || isVice ? (
@@ -106,6 +118,21 @@ function PlayerSpot({
           ? `£${(p.price / 10).toFixed(1)}m`
           : "No game"}
       </span>
+    </>
+  );
+  return onSelect ? (
+    <button
+      type="button"
+      onClick={() => onSelect(p.id)}
+      aria-pressed={selected}
+      className={cls}
+      title={selected ? `${p.name}: selected` : `Select ${p.name}`}
+    >
+      {inner}
+    </button>
+  ) : (
+    <Link href={`/player/${p.id}`} className={cls} title={`${p.name}: open player page`}>
+      {inner}
     </Link>
   );
 }
@@ -115,12 +142,16 @@ export default function Pitch({
   captainId,
   viceCaptainId,
   showLegend = true,
+  onSelect,
+  selectedId,
+  dimIds,
 }: {
   squad?: SquadPlayer[];
   captainId?: number | null;
   viceCaptainId?: number | null;
   showLegend?: boolean;
-}) {
+} & Pick) {
+  const pick = { onSelect, selectedId, dimIds };
   const list = Array.isArray(squad) ? squad : [];
   // the FPL API returns picks in squad order: positions 1–11 start, 12–15 are the bench
   const xi = list.slice(0, 11);
@@ -150,7 +181,7 @@ export default function Pitch({
           {lines.map((line, i) => (
             <div key={i} className="flex justify-center gap-1 sm:gap-4">
               {line.map((p) => (
-                <PlayerSpot key={p.id} p={p} isCaptain={p.id === captainId} isVice={p.id === viceCaptainId} />
+                <PlayerSpot key={p.id} p={p} isCaptain={p.id === captainId} isVice={p.id === viceCaptainId} {...pick} />
               ))}
             </div>
           ))}
@@ -162,7 +193,7 @@ export default function Pitch({
           <div className="mb-2 text-center text-xs font-semibold text-ink-2">Bench</div>
           <div className="flex justify-center gap-1 sm:gap-4">
             {bench.map((p) => (
-              <PlayerSpot key={p.id} p={p} isCaptain={false} isVice={false} bench />
+              <PlayerSpot key={p.id} p={p} isCaptain={false} isVice={false} bench {...pick} />
             ))}
           </div>
         </div>

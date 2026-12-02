@@ -11,10 +11,11 @@ gameweeks. It reads live data from the official FPL API, so it follows the curre
 | Page | What you get |
 |---|---|
 | Points | This gameweek's live points on the pitch, like the official app: each player's score, minutes and who is still to play, refreshed every minute, with the gameweek average and highest score |
-| Next GW | Your squad for the next gameweek with its opponents (double and blank gameweeks marked), projected points with a breakdown and reasons for each player, a suggested captain and a countdown to the deadline |
+| Next GW | Your squad for the next gameweek with projected points, a breakdown and reasons for each player, and a countdown to the deadline. Tap players to swap starters and bench or change the captain and see the projected total change; one tap applies the best lineup |
 | Squad | Your starting XI and bench on a pitch, next opponent coloured by difficulty, captain and injury flags, rank, points, team value and bank, and the three best captain options |
 | Planner | Plans for rolling your transfer, making one, or taking a -4 hit, each scored by your best XI and captain over the next 3 or 5 gameweeks |
-| Transfers | Upgrades ranked by projected gain, with the reasons (fixtures, minutes, ownership) |
+| Transfers | Upgrades ranked by how much they improve your best XI and captain, with the reasons; the top move matches the Planner |
+| Fixtures | Fixture difficulty for every team over the next 5 or 8 gameweeks, rated by attack (goals expected), defence (clean sheet chance) or FPL's own rating; your squad's fixture runs and teams whose fixtures are getting easier or harder |
 | Best squad | A high-scoring 15 within £100m and three players per club |
 | Players | Search every player by name or club, filter by position, and open a page with their stats and next five fixtures |
 
@@ -33,7 +34,7 @@ web/app/
   _components/    app shell, pitch, cards and icons
   _state/         the team being viewed, shared by all pages
   page.tsx        team ID entry and the squad view
-  plan/ transfers/ best-squad/ players/ player/[id]/
+  plan/ transfers/ fixtures/ best-squad/ players/ player/[id]/
 ```
 
 ## Run it yourself
