@@ -291,7 +291,9 @@ export default function TeamsPage() {
                       </tr>
                       {open === t.id ? (
                         <tr className="border-b border-line bg-paper/60">
-                          <td colSpan={10} className="px-4 py-5"><Detail t={t} /></td>
+                          <td colSpan={10} className="px-4 py-5">
+                            <div className="sticky left-4 w-[calc(100vw-4.5rem)] sm:w-auto"><Detail t={t} /></div>
+                          </td>
                         </tr>
                       ) : null}
                     </Fragment>

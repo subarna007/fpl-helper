@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // A small line chart: one x value per gameweek, a few named series, a legend, end labels
 // and a hover tooltip that shows every series for the gameweek under the pointer.
@@ -18,7 +18,17 @@ export default function LineChart({
   unit?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720, H = height, L = 36, R = 16, T = 14, B = 28;
+  // draw at the real width so text stays readable on phones
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 500 ? Math.round(height * 0.8) : height, L = 32, R = 12, T = 14, B = 28;
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const max = Math.max(10, ...all);
   const step = max > 120 ? 40 : max > 60 ? 20 : 10;
@@ -59,7 +69,7 @@ export default function LineChart({
           </span>
         ))}
       </div>
-      <div className="relative">
+      <div className="relative" ref={box}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full touch-none select-none"
@@ -76,7 +86,7 @@ export default function LineChart({
             </g>
           ))}
           {labels.map((lab, i) =>
-            n <= 20 || i % 2 === 0 ? (
+            n * 26 <= W - L - R || i % 2 === 0 ? (
               <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#51606F">{lab}</text>
             ) : null
           )}

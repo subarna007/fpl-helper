@@ -105,8 +105,16 @@ export default function ChipsPage() {
               {data.plan.length === 0 ? (
                 <p className="mt-2 text-sm text-ink-2">You have no chips left for the gameweeks ahead.</p>
               ) : (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {data.plan.map((p: any) => {
+                [
+                  { title: `Gameweeks ${data.startGW}–19: first-half chips`, items: data.plan.filter((p: any) => p.stop <= 19) },
+                  { title: "Gameweeks 20–38: second-half chips", items: data.plan.filter((p: any) => p.stop > 19) },
+                ]
+                  .filter((g) => g.items.length)
+                  .map(({ title, items: group }) => (
+                    <div key={title} className="mt-3">
+                      <h3 className="text-sm font-semibold text-ink-2">{title}</h3>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {group.map((p: any) => {
                     const far = p.stop > lastGw;
                     const close = p.alternatives?.[0] && Math.abs(p.alternatives[0].value - p.value) < 1;
                     return (
@@ -131,6 +139,8 @@ export default function ChipsPage() {
                     );
                   })}
                 </div>
+                    </div>
+                  ))
               )}
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
                 {data.windows.map((w: any) => (
@@ -212,6 +222,7 @@ export default function ChipsPage() {
                         {open?.endsWith(`-${w.gw}`) ? (
                           <tr className="border-b border-line bg-paper/60">
                             <td colSpan={7} className="px-4 py-4">
+                              <div className="sticky left-4 w-[calc(100vw-4.5rem)] sm:w-auto">
                               {open.startsWith("tc") || open.startsWith("bb") ? (
                                 <div className="grid gap-2">
                                   <div className="text-xs font-semibold text-ink-2">
@@ -237,6 +248,7 @@ export default function ChipsPage() {
                                   <PlayerList players={wcw.squad} showHorizon />
                                 </div>
                               ) : null}
+                              </div>
                             </td>
                           </tr>
                         ) : null}

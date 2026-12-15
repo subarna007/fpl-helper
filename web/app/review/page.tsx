@@ -137,7 +137,7 @@ export default function ReviewPage() {
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const g = r.best - r.points;
+                    const g = Math.max(0, r.best - r.points);
                     const mult = r.chip === "3xc" ? 3 : 2;
                     return (
                       <Fragment key={r.gw}>
@@ -173,11 +173,11 @@ export default function ReviewPage() {
                         {open === r.gw ? (
                           <tr className="border-b border-line bg-paper/60">
                             <td colSpan={8} className="px-4 py-4">
-                              <div className="grid gap-6 md:grid-cols-2">
+                              <div className="sticky left-4 grid w-[calc(100vw-4.5rem)] gap-6 sm:w-auto md:grid-cols-2">
                                 <XI title={`Your best lineup: ${r.best} pts`} players={r.bestXI} captainId={r.bestCaptain?.id} mult={mult} formation={r.bestFormation} />
                                 <XI title={`Team of the week: ${r.dream} pts`} players={r.dreamXI} captainId={r.dreamCaptain?.id} mult={2} formation={r.dreamFormation} />
                               </div>
-                              <p className="mt-3 text-xs text-ink-2">
+                              <p className="sticky left-4 mt-3 w-[calc(100vw-4.5rem)] text-xs text-ink-2 sm:w-auto">
                                 Of the {g} points you missed, {r.captainLost} came from the captain and {r.lineupLost} from who started.
                                 {r.chip === "bboost" ? " Bench boost was on, so all 15 counted." : ""} {r.benchPoints} points were left on your bench after automatic substitutions.
                               </p>
