@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDashboard } from "../_state/DashboardContext";
-import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon, GridIcon } from "./Icons";
+import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon, GridIcon, ChartIcon, ChipIcon, ShieldIcon } from "./Icons";
 
 const tabs = [
   { href: "/", label: "My team", Icon: PitchIcon },
   { href: "/plan", label: "Planner", Icon: PlanIcon },
   { href: "/transfers", label: "Transfers", Icon: SwapIcon },
+  { href: "/chips", label: "Chips", Icon: ChipIcon },
+  { href: "/review", label: "Review", Icon: ChartIcon },
   { href: "/fixtures", label: "Fixtures", Icon: GridIcon },
+  { href: "/teams", label: "Teams", Icon: ShieldIcon },
   { href: "/best-squad", label: "Best squad", Icon: StarIcon },
   { href: "/players", label: "Players", Icon: SearchIcon },
 ];
@@ -38,15 +41,15 @@ export default function AppShell({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="stripes sticky top-0 z-30 text-white shadow-[0_8px_24px_-16px_rgba(0,0,0,0.6)]">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="group flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-pitch transition group-hover:rotate-[-6deg]">
               <PitchIcon className="h-5 w-5" />
             </span>
-            <span className="font-display text-xl font-bold tracking-wide">FPL Helper</span>
+            <span className="whitespace-nowrap font-display text-xl font-bold tracking-wide">FPL Helper</span>
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
             {tabs.map(({ href, label, Icon }) => {
               const active = isActive(path, href);
               return (
@@ -55,11 +58,11 @@ export default function AppShell({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "flex items-center gap-2 rounded-full px-3 py-2 text-[15px] font-medium transition",
+                    "flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-medium transition xl:px-3 xl:text-[15px]",
                     active ? "bg-white text-ink" : "text-white/75 hover:bg-white/10 hover:text-white",
                   ].join(" ")}
                 >
-                  <Icon className="h-[18px] w-[18px]" />
+                  <Icon className="hidden h-[18px] w-[18px] xl:block" />
                   {label}
                 </Link>
               );
@@ -109,7 +112,7 @@ export default function AppShell({
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="grid grid-cols-6">
+        <div className="flex overflow-x-auto [scrollbar-width:none]">
           {tabs.map(({ href, label, Icon }) => {
             const active = isActive(path, href);
             return (
@@ -118,7 +121,7 @@ export default function AppShell({
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition sm:text-[11px]",
+                  "relative flex min-w-[64px] flex-1 shrink-0 flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition sm:text-[11px]",
                   active ? "text-pitch" : "text-ink-2",
                 ].join(" ")}
               >

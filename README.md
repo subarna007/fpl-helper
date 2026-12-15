@@ -15,9 +15,12 @@ gameweeks. It reads live data from the official FPL API, so it follows the curre
 | Squad | Your starting XI and bench on a pitch, next opponent coloured by difficulty, captain and injury flags, rank, points, team value and bank, and the three best captain options |
 | Planner | Plans for rolling your transfer, making one, or taking a -4 hit, each scored by your best XI and captain over the next 3 or 5 gameweeks |
 | Transfers | Upgrades ranked by how much they improve your best XI and captain, with the reasons; the top move matches the Planner |
+| Chips | Which chips you still have (one set for GW1–19, another for GW20–38), and the best week for each over the next 8 gameweeks: triple captain from your best captain's expected points, bench boost from your bench, free hit from how much a fresh squad would beat yours that week, wildcard from how much a fresh squad would beat yours over the next 6. Shows blanks and doubles, and warns when chips are about to expire |
+| Review | Every gameweek you played against the best you could have scored with the same 15 (best legal XI and captain, in hindsight) and against the team of the week, with the points lost on the captain and on the lineup, a chart, and your earlier seasons |
 | Fixtures | Fixture difficulty for every team over the next 5 or 8 gameweeks, rated by attack (goals expected), defence (clean sheet chance) or FPL's own rating; your squad's fixture runs and teams whose fixtures are getting easier or harder |
+| Teams | How each club scores and concedes: goals by scorer position (goals by defenders are the best guide to set-piece danger), xG for and against, home and away, last six matches, penalty, corner and free-kick takers, the main attacking threats and the next five fixtures |
 | Best squad | A high-scoring 15 within £100m and three players per club |
-| Players | Search every player by name or club, filter by position, and open a page with their stats and next five fixtures |
+| Players | A sortable table of every player: expected points for the next gameweek and the next five, points per £m, xG, xA and defensive contributions per 90, goals against expected, ownership and set-piece duties, with filters for position, price and set-piece takers. Each player has a page with expected points for the next five fixtures, his last matches and his earlier seasons |
 
 The team ID is remembered in the browser, so you enter it once and every page uses it. On phones the
 pages are in a tab bar at the bottom of the screen.
@@ -34,7 +37,7 @@ web/app/
   _components/    app shell, pitch, cards and icons
   _state/         the team being viewed, shared by all pages
   page.tsx        team ID entry and the squad view
-  plan/ transfers/ fixtures/ best-squad/ players/ player/[id]/
+  plan/ transfers/ chips/ review/ fixtures/ teams/ best-squad/ players/ player/[id]/
 ```
 
 ## Run it yourself

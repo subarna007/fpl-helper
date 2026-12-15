@@ -111,3 +111,31 @@ export function GridIcon(p: IconProps) {
     </Svg>
   );
 }
+
+export function ChartIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M4 4v16h16" />
+      <path d="M7.5 15l3.5-4 3 2.5L19 8" />
+    </Svg>
+  );
+}
+
+export function ChipIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M12 4v2.5M12 17.5V20M4 12h2.5M17.5 12H20" />
+    </Svg>
+  );
+}
+
+export function ShieldIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z" />
+      <path d="M12 3v18" />
+    </Svg>
+  );
+}

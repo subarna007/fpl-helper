@@ -3,31 +3,13 @@ import AppShell from "../../_components/AppShell";
 import Card from "../../_components/Card";
 import { BackIcon } from "../../_components/Icons";
 import { FPL_HEADERS } from "../../api/_lib/picks";
+import { modelFor } from "../../api/_lib/xpts";
 
 function posName(t: number) {
   if (t === 1) return "Goalkeeper";
   if (t === 2) return "Defender";
   if (t === 3) return "Midfielder";
   return "Forward";
-}
-
-function projectPoints(player: any, fix: any, teamId: number) {
-  const form = Number(player.form || 0);
-  const minutes = Number(player.minutes || 0);
-
-  const minutesFactor = minutes > 900 ? 1.0 : minutes > 450 ? 0.85 : 0.65;
-
-  let diff = 3;
-  if (fix) {
-    const isHome = fix.team_h === teamId;
-    diff = isHome ? (fix.team_h_difficulty ?? 3) : (fix.team_a_difficulty ?? 3);
-  }
-
-  const difficultyFactor = diff === 2 ? 1.08 : diff === 4 ? 0.92 : diff === 5 ? 0.85 : 1.0;
-
-  const base = form * 1.3;
-  const proj = base * minutesFactor * difficultyFactor;
-  return Math.max(0, Math.min(15, Number(proj.toFixed(2))));
 }
 
 // the next n matches the team has not played yet
@@ -70,8 +52,13 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
 
   let bootstrap: any;
   let fixtures: any[];
+  let summary: any = null;
   try {
-    [bootstrap, fixtures] = await Promise.all([fetchFpl("/bootstrap-static/"), fetchFpl("/fixtures/")]);
+    [bootstrap, fixtures, summary] = await Promise.all([
+      fetchFpl("/bootstrap-static/"),
+      fetchFpl("/fixtures/"),
+      fetchFpl(`/element-summary/${playerId}/`).catch(() => null),
+    ]);
   } catch {
     return <Message>The FPL website did not answer. Try again in a few minutes.</Message>;
   }
@@ -80,6 +67,10 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   if (!player) return <Message>No player with number {playerId} this season.</Message>;
 
   const team = bootstrap.teams.find((t: any) => t.id === player.team);
+  const model = modelFor(bootstrap, fixtures);
+  const shortOf = (id: number) => bootstrap.teams.find((t: any) => t.id === id)?.short_name ?? "?";
+  const past: any[] = (summary?.history_past ?? []).slice(-5).reverse();
+  const games: any[] = (summary?.history ?? []).slice(-8).reverse();
 
   const rows = nextNFixtures(fixtures, player.team, 5).map((fix: any) => {
     const oppId = fix.team_h === player.team ? fix.team_a : fix.team_h;
@@ -92,7 +83,8 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       oppShort: opp?.short_name ?? "UNK",
       isHome,
       diff,
-      proj: projectPoints(player, fix, player.team),
+      // the model's points for the whole gameweek (both matches in a double)
+      proj: model.predict(player, fix.event).pts,
     };
   });
 
@@ -147,7 +139,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         <Card>
           <div className="p-5">
             <h2 className="font-display text-xl font-bold">Next 5 fixtures</h2>
-            <p className="mt-1 text-xs text-ink-2">Projected points use form, minutes and fixture difficulty.</p>
+            <p className="mt-1 text-xs text-ink-2">Expected points from the model: minutes, xG and xA, and how many goals each team should score and concede.</p>
             <ul className="mt-4 grid gap-2">
               {rows.length === 0 ? (
                 <li className="rounded-xl bg-paper p-3 text-sm text-ink-2">No fixtures left this season.</li>
@@ -165,6 +157,87 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
               )}
             </ul>
           </div>
+        </Card>
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <Card className="overflow-hidden">
+          <div className="p-5 pb-3">
+            <h2 className="font-display text-xl font-bold">Last matches</h2>
+          </div>
+          {games.length === 0 ? (
+            <div className="px-5 pb-5 text-sm text-ink-2">No matches played this season.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[460px] text-sm">
+                <thead className="border-y border-line bg-paper text-xs text-ink-2">
+                  <tr>
+                    <th className="px-4 py-2 text-left font-semibold">GW</th>
+                    <th className="px-2 py-2 text-left font-semibold">Match</th>
+                    <th className="px-2 py-2 text-right font-semibold">Mins</th>
+                    <th className="px-2 py-2 text-right font-semibold">G</th>
+                    <th className="px-2 py-2 text-right font-semibold">A</th>
+                    <th className="px-2 py-2 text-right font-semibold">xGI</th>
+                    <th className="px-4 py-2 text-right font-semibold">Pts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {games.map((g) => (
+                    <tr key={`${g.round}-${g.fixture}`} className="border-b border-line">
+                      <td className="tabular px-4 py-2 text-ink-2">{g.round}</td>
+                      <td className="px-2">
+                        {shortOf(g.opponent_team)} ({g.was_home ? "H" : "A"}){" "}
+                        <span className="text-ink-2">{g.was_home ? `${g.team_h_score}-${g.team_a_score}` : `${g.team_a_score}-${g.team_h_score}`}</span>
+                      </td>
+                      <td className="tabular px-2 text-right">{g.minutes}</td>
+                      <td className="tabular px-2 text-right">{g.goals_scored}</td>
+                      <td className="tabular px-2 text-right">{g.assists}</td>
+                      <td className="tabular px-2 text-right">{Number(g.expected_goal_involvements ?? 0).toFixed(2)}</td>
+                      <td className="tabular px-4 text-right font-semibold">{g.total_points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card className="overflow-hidden">
+          <div className="p-5 pb-3">
+            <h2 className="font-display text-xl font-bold">Earlier seasons</h2>
+          </div>
+          {past.length === 0 ? (
+            <div className="px-5 pb-5 text-sm text-ink-2">No earlier Premier League seasons in FPL.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[460px] text-sm">
+                <thead className="border-y border-line bg-paper text-xs text-ink-2">
+                  <tr>
+                    <th className="px-4 py-2 text-left font-semibold">Season</th>
+                    <th className="px-2 py-2 text-right font-semibold">Pts</th>
+                    <th className="px-2 py-2 text-right font-semibold">Mins</th>
+                    <th className="px-2 py-2 text-right font-semibold">G</th>
+                    <th className="px-2 py-2 text-right font-semibold">A</th>
+                    <th className="px-2 py-2 text-right font-semibold">xGI</th>
+                    <th className="px-4 py-2 text-right font-semibold">Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {past.map((h) => (
+                    <tr key={h.season_name} className="border-b border-line">
+                      <td className="px-4 py-2 font-semibold">{h.season_name}</td>
+                      <td className="tabular px-2 text-right font-semibold">{h.total_points}</td>
+                      <td className="tabular px-2 text-right">{Number(h.minutes).toLocaleString()}</td>
+                      <td className="tabular px-2 text-right">{h.goals_scored}</td>
+                      <td className="tabular px-2 text-right">{h.assists}</td>
+                      <td className="tabular px-2 text-right">{h.expected_goal_involvements != null ? Number(h.expected_goal_involvements).toFixed(1) : "–"}</td>
+                      <td className="tabular px-4 text-right text-ink-2">£{(h.end_cost / 10).toFixed(1)}m</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       </div>
     </AppShell>
