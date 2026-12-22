@@ -173,7 +173,7 @@ export default function PlanPage() {
                       {signed(o.net)}
                     </span>
                     <span className="mt-2 text-sm text-ink-2">
-                      {o.transfers.length ? moveText(o) : "Same squad, one more free transfer next week"}
+                      {o.transfers.length ? moveText(o) : data.freeTransfers >= 5 ? "Same squad, but 5 free transfers is the most you can save" : "Same squad, one more free transfer next week"}
                     </span>
                     {o.transfers.length ? (
                       <span className="mt-auto pt-2 text-xs text-ink-2">

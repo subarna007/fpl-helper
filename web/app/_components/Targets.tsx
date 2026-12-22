@@ -13,6 +13,8 @@ const FILTERS = [
   { value: "2", label: "DEF" },
   { value: "3", label: "MID" },
   { value: "4", label: "FWD" },
+  { value: "form", label: "In form" },
+  { value: "cheap", label: "£5.5m or less" },
   { value: "diff", label: "Under 10% owned" },
 ];
 
@@ -21,7 +23,8 @@ export default function Targets({ list, gwName }: { list: any[]; gwName: string 
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState<number | null>(null);
   const shown = list
-    .filter((p) => (filter === "all" ? true : filter === "diff" ? p.own < 10 : p.pos === Number(filter)))
+    .filter((p) => (filter === "all" || filter === "form" ? true : filter === "diff" ? p.own < 10 : filter === "cheap" ? p.price <= 55 : p.pos === Number(filter)))
+    .sort((a, b) => (filter === "form" ? b.form - a.form : b.projected - a.projected))
     .slice(0, 8);
   const top = Math.max(1, ...list.map((p) => p.projected));
 
@@ -48,6 +51,12 @@ export default function Targets({ list, gwName }: { list: any[]; gwName: string 
           ))}
         </div>
 
+        {filter === "form" ? (
+          <p className="mt-3 text-sm text-ink-2">
+            Most points per match over the last 30 days. Form fades: players who have been averaging over 5 score between 4 and 5 in the next match on average, which is why the expected points are lower.
+          </p>
+        ) : null}
+
         <ul className="mt-3 divide-y divide-line">
           {shown.map((p) => (
             <li key={p.id}>
@@ -71,7 +80,7 @@ export default function Targets({ list, gwName }: { list: any[]; gwName: string 
                     ) : null}
                   </span>
                   <span className="tabular block truncate text-xs text-ink-2">
-                    {p.teamShort} {POS_SHORT[p.pos]}, {money(p.price)}, {p.own}% own him
+                    {p.teamShort} {POS_SHORT[p.pos]}, {money(p.price)}, {p.own}% own him{filter === "form" ? `, form ${p.form.toFixed(1)}` : ""}
                   </span>
                 </span>
                 <span className="col-start-2 row-start-2 min-w-0 text-xs text-ink-2 sm:col-start-3 sm:row-start-1">

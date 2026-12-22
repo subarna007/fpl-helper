@@ -97,7 +97,7 @@ export async function GET(req: Request) {
       fetchUpcomingOdds(),
       fetchJson(`/entry/${entry}/`),
     ]);
-  XP = modelFor(bootstrap, fixtures);
+  XP = await modelFor(bootstrap, fixtures);
   const startGW = targetGW(bootstrap);
 
     const currentEvent =

@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const horizon = Math.min(10, Math.max(1, Number(searchParams.get("horizon") || "8")));
   try {
     const [bootstrap, fixtures] = await Promise.all([fetchJson("/bootstrap-static/"), fetchJson("/fixtures/")]);
-    const model = modelFor(bootstrap, fixtures);
+    const model = await modelFor(bootstrap, fixtures);
     const start = targetGW(bootstrap);
     const lastGW = Math.max(...bootstrap.events.map((e: any) => e.id));
     const gws: number[] = [];

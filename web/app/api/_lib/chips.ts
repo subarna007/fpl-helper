@@ -26,9 +26,9 @@ export const CHIP_LABEL: Record<string, string> = {
 
 const WC_HORIZON = 6;
 
-export function computeChips(bootstrap: Any, fixtures: Any[], history: Any, picks: Any, opts: { weeks?: number; wildcardStarts?: number } = {}) {
+export async function computeChips(bootstrap: Any, fixtures: Any[], history: Any, picks: Any, opts: { weeks?: number; wildcardStarts?: number } = {}) {
   const t0 = Date.now();
-  const model = modelFor(bootstrap, fixtures);
+  const model = await modelFor(bootstrap, fixtures);
   const xp = makeXp(model);
   const startGW = targetGW(bootstrap);
   const lastEvent = Math.max(...bootstrap.events.map((e: Any) => e.id));

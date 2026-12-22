@@ -16,8 +16,8 @@ type ByPos = { gk: number; def: number; mid: number; fwd: number; og: number };
 const emptyPos = (): ByPos => ({ gk: 0, def: 0, mid: 0, fwd: 0, og: 0 });
 const KEY: Record<number, keyof ByPos> = { 1: "gk", 2: "def", 3: "mid", 4: "fwd" };
 
-export function computeTeams(bootstrap: Any, fixtures: Any[]) {
-  const model = modelFor(bootstrap, fixtures);
+export async function computeTeams(bootstrap: Any, fixtures: Any[]) {
+  const model = await modelFor(bootstrap, fixtures);
   const startGW = targetGW(bootstrap);
   const byId = new Map<number, Any>();
   for (const p of bootstrap.elements) byId.set(p.id, p);

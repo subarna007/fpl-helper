@@ -67,7 +67,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   if (!player) return <Message>No player with number {playerId} this season.</Message>;
 
   const team = bootstrap.teams.find((t: any) => t.id === player.team);
-  const model = modelFor(bootstrap, fixtures);
+  const model = await modelFor(bootstrap, fixtures);
   const shortOf = (id: number) => bootstrap.teams.find((t: any) => t.id === id)?.short_name ?? "?";
   const past: any[] = (summary?.history_past ?? []).slice(-5).reverse();
   const games: any[] = (summary?.history ?? []).slice(-8).reverse();

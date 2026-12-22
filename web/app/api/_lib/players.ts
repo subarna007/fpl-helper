@@ -5,8 +5,8 @@ import { modelFor, targetGW } from "./xpts";
 
 type Any = any;
 
-export function computePlayers(bootstrap: Any, fixtures: Any[]) {
-  const model = modelFor(bootstrap, fixtures);
+export async function computePlayers(bootstrap: Any, fixtures: Any[]) {
+  const model = await modelFor(bootstrap, fixtures);
   const startGW = targetGW(bootstrap);
   const lastEvent = Math.max(...bootstrap.events.map((e: Any) => e.id));
   const teams = new Map<number, Any>();

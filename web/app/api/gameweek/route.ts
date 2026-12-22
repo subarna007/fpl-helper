@@ -47,7 +47,7 @@ export async function GET(req: Request) {
 
 async function build(entry: string) {
   const [bootstrap, fixtures] = await Promise.all([fetchJson("/bootstrap-static/"), fetchJson("/fixtures/")]);
-  const model = modelFor(bootstrap, fixtures);
+  const model = await modelFor(bootstrap, fixtures);
   const events: any[] = bootstrap.events;
   const current = events.find((e) => e.is_current) ?? null;
   const next = events.find((e) => e.is_next) ?? null;
@@ -192,6 +192,8 @@ async function build(entry: string) {
     const keep = new Set<any>();
     for (const pos of [1, 2, 3, 4]) ranked.filter((x) => x.p.element_type === pos).slice(0, 8).forEach((x) => keep.add(x));
     ranked.filter((x) => Number(x.p.selected_by_percent ?? 0) < 10).slice(0, 8).forEach((x) => keep.add(x));
+    [...ranked].sort((a, b) => Number(b.p.form ?? 0) - Number(a.p.form ?? 0)).slice(0, 8).forEach((x) => keep.add(x));
+    ranked.filter((x) => x.p.now_cost <= 55).slice(0, 8).forEach((x) => keep.add(x));
     const targets = ranked.filter((x) => keep.has(x)).map(({ p, pr }) => {
       // the weakest player in the same position he could be swapped for
       const same = mine

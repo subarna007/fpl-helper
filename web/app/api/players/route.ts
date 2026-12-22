@@ -6,7 +6,7 @@ import { computePlayers } from "../_lib/players";
 export async function GET() {
   try {
     const [bootstrap, fixtures] = await Promise.all([fpl("/bootstrap-static/"), fpl("/fixtures/")]);
-    return NextResponse.json(computePlayers(bootstrap, fixtures));
+    return NextResponse.json(await computePlayers(bootstrap, fixtures));
   } catch {
     return NextResponse.json({ error: "The FPL website did not answer. Try again in a few minutes." }, { status: 502 });
   }

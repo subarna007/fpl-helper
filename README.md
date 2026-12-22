@@ -55,33 +55,34 @@ Directory** to `web`, and deploy. No environment variables are needed.
 
 ## About the expected points
 
-Expected points come from one model, `web/app/api/_lib/xpts.ts`, used by every page. It follows the
-FPL scoring rules part by part instead of combining "form" and fixture difficulty into one number:
+Expected points come from one trained model, `web/app/api/_lib/xpts.ts`, used by every page. It learned
+from every player and gameweek from 2021/22 to 2026/27 gameweek 16 (about 140,000 rows).
 
-| Part | How it is estimated |
+| Part | How it is predicted |
 |---|---|
-| Playing time | Share of his club's matches he started, minutes per start, FPL injury and suspension news |
-| Goals, assists | His xG and xA per 90 this season (shrunk towards a position average when he has few minutes), scaled by how many goals his team should score in this match |
-| Team goals | Poisson model: each team's attack and defence from this season's xG (65%) and goals (35%), shrunk towards the league average early in the season, with home advantage measured from this season's results |
-| Clean sheet, goals conceded, saves | Follow from the opponent's expected goals |
-| Defensive contribution | How often he actually reached the target (10 actions for defenders, 12 for midfielders and forwards) in his matches, from the FPL match stats |
-| Bonus, cards | His rates per 90 this season |
+| Playing time, goals, assists, bonus, cards, saves, defensive contributions | One small gradient-boosted tree model each (LightGBM), exported to JSON and run in TypeScript |
+| Player form | Minutes, starts, xG, xA, goals, bonus and more, averaged over three windows (half-lives of 2.5, 8 and 25 matches), including last season |
+| Clean sheets, goals conceded | Attack and defence ratings for each club from xG and goals, updated after every match and carried over between seasons |
+| Injuries | FPL's news and expected return dates |
 
-Each prediction comes with its breakdown and a list of plain-language reasons, shown when you tap a
-player on the Next GW tab.
+The parts are added up with the FPL scoring rules, so every prediction comes with a breakdown and
+plain-language reasons.
 
-**Back-test.** The data were rewound to just before gameweeks 8, 9 and 10 of 2026/27 (343–362 players
-who had started at least once) and each gameweek was predicted and compared with the real points:
+**Back-test.** For each season the model was trained only on earlier seasons. "Previous" is the formula this
+app used before, which only looked at this season's averages. The test covers players who had been starting
+or were expected to score, from gameweek 5.
 
-| Gameweek | Mean prediction / mean actual | Mean absolute error | Correlation | Actual points of the top 30 predicted |
+| Season | Error (RMSE), previous / new | Correlation with real points | Real points of the top 30 predicted | Same, 5 gameweeks ahead |
 |---|---|---|---|---|
-| 8 | 2.31 / 2.48 | 2.10 | 0.29 | 4.2 |
-| 9 | 2.29 / 2.30 | 1.81 | 0.37 | 4.2 |
-| 10 | 2.28 / 2.38 | 1.87 | 0.43 | 6.4 |
+| 2024/25 | 2.57 / **2.46** | 0.41 / **0.48** | 4.3 / **4.7** | 3.7 / **4.2** |
+| 2025/26 | 2.69 / **2.56** | 0.37 / **0.46** | 4.3 / **4.6** | 3.6 / **4.1** |
+| 2026/27, GW5 to 16 | 2.58 / **2.53** | 0.45 / **0.48** | 4.5 / **4.6** | 3.6 / **3.9** |
 
-The previous heuristic had a mean absolute error of 5.6–5.8 and a correlation of 0.13–0.30 on the same
-gameweeks, and points per game had 2.2–2.5 and 0.13–0.32. The back-test could not use historical injury
-news, so it treats everyone as available. Football is noisy: use the numbers to compare players, not as
-promises.
+The 2026/27 row uses the injury news published before each gameweek; the earlier seasons have none. Picking the
+single best captain or eleven players is too noisy to separate the two: the new model was better in some seasons and
+worse in others. Use the numbers to compare players, not as promises.
+
+The training code is in [`training/`](training). Data: [vaastav/Fantasy-Premier-League](https://github.com/vaastav/Fantasy-Premier-League)
+and [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights).
 
 This is an unofficial tool and is not affiliated with the Premier League.

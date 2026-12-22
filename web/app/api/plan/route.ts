@@ -24,7 +24,7 @@ export async function GET(req: Request) {
       fpl(`/entry/${entry}/`),
       fpl(`/entry/${entry}/history/`),
     ]);
-    const model = modelFor(bootstrap, fixtures);
+    const model = await modelFor(bootstrap, fixtures);
     const xp = makeXp(model);
     const startGW = targetGW(bootstrap);
     const last = Math.max(...bootstrap.events.map((e: any) => e.id));

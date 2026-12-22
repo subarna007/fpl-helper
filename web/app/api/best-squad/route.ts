@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const horizon = Math.min(8, Math.max(1, Math.round(asked) || 5));
   try {
     const [bootstrap, fixtures] = await Promise.all([fpl("/bootstrap-static/"), fpl("/fixtures/")]);
-    const model = modelFor(bootstrap, fixtures);
+    const model = await modelFor(bootstrap, fixtures);
     const xp = makeXp(model);
     const startGW = targetGW(bootstrap);
     const last = Math.max(...bootstrap.events.map((e: any) => e.id));

@@ -26,7 +26,7 @@ export async function GET(req: Request) {
       fetchJson("/fixtures/"),
       fetchJson(`/entry/${entry}/`),
     ]);
-    const model = modelFor(bootstrap, fixtures);
+    const model = await modelFor(bootstrap, fixtures);
     const xp = makeXp(model);
     const startGW = targetGW(bootstrap);
     const currentEvent =

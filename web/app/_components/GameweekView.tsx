@@ -129,37 +129,38 @@ function HowItWorks() {
           <span className={`text-ink-2 transition ${open ? "rotate-180" : ""}`} aria-hidden>▾</span>
         </button>
         <p className="mt-1 text-xs text-ink-2">
-          Every number is built from this season&apos;s FPL data, following the FPL scoring rules. Tap a player to see his breakdown.
+          Every number comes from a model trained on five and a half seasons of FPL data. Tap a player to see his breakdown.
         </p>
         {open ? (
           <div className="mt-3 grid gap-3 text-xs leading-relaxed">
+            <p>
+              The model learned from every player in every gameweek from 2021/22 up to this season, about 140,000 rows. It predicts each part
+              of the FPL score separately, then adds them up.
+            </p>
             <ul className="grid list-disc gap-1 pl-4">
-              <li><b>Playing time:</b> how often he has started for his club, minutes per start, and FPL&apos;s injury and suspension news.</li>
-              <li><b>Goals and assists:</b> his expected goals (xG) and expected assists (xA) per 90 minutes, scaled by how many goals his team should score against this opponent.</li>
-              <li><b>Team goals:</b> each team&apos;s attack and defence come from this season&apos;s xG and goals, with home advantage measured from this season&apos;s results. This gives the chance of a clean sheet and the goals each side should score.</li>
-              <li><b>Defenders and goalkeepers:</b> clean sheets, goals conceded and saves follow from those team goals.</li>
-              <li><b>Defensive contribution:</b> how often he actually reached the target (10 actions for defenders, 12 for midfielders and forwards) in his matches this season.</li>
-              <li><b>Bonus and cards:</b> his rates per 90 minutes this season.</li>
+              <li><b>Playing time:</b> his starts and minutes in recent matches, this season and last season, plus FPL&apos;s injury news and expected return dates.</li>
+              <li><b>Goals, assists and bonus:</b> his expected goals (xG), expected assists (xA) and real returns, with recent matches counting more, adjusted for the opponent.</li>
+              <li><b>Clean sheets and goals conceded:</b> attack and defence ratings for every club, updated after each match and carried over from last season.</li>
+              <li><b>Defensive contributions, saves and cards:</b> learned the same way from past matches.</li>
             </ul>
             <div>
-              <div className="font-semibold">Tested on past gameweeks</div>
+              <div className="font-semibold">Tested on matches it had not seen</div>
               <p className="mt-1 text-ink-2">
-                We rewound the data to just before gameweeks 8, 9 and 10, predicted each one, and compared the predictions with
-                the points players actually scored (343–362 players who had started at least once).
+                For each season below, the model was trained only on earlier seasons and then compared with our previous version.
               </p>
               <table className="mt-2 w-full text-left">
                 <thead className="text-ink-2">
-                  <tr><th className="py-1 font-medium">Gameweek</th><th className="font-medium">Average error</th><th className="font-medium">Top 30 picks scored</th></tr>
+                  <tr><th className="py-1 font-medium">Season</th><th className="font-medium">Typical error</th><th className="font-medium">Its top 30 scored</th></tr>
                 </thead>
                 <tbody className="tabular">
-                  <tr className="border-t border-line"><td className="py-1">GW 8</td><td>2.1 pts</td><td>4.2 pts each</td></tr>
-                  <tr className="border-t border-line"><td className="py-1">GW 9</td><td>1.8 pts</td><td>4.2 pts each</td></tr>
-                  <tr className="border-t border-line"><td className="py-1">GW 10</td><td>1.9 pts</td><td>6.4 pts each</td></tr>
+                  <tr className="border-t border-line"><td className="py-1">2024/25</td><td>2.46 (was 2.57)</td><td>4.7 each (was 4.3)</td></tr>
+                  <tr className="border-t border-line"><td className="py-1">2025/26</td><td>2.56 (was 2.69)</td><td>4.6 each (was 4.3)</td></tr>
+                  <tr className="border-t border-line"><td className="py-1">2026/27, GW5 to 16</td><td>2.53 (was 2.58)</td><td>4.6 each (was 4.5)</td></tr>
                 </tbody>
               </table>
               <p className="mt-2 text-ink-2">
-                The average prediction (2.3 points) matched the average real score (2.4). Football is random: a player expected to score
-                4 points will often score 1 or 10, so use the prediction to compare players, not as a promise.
+                The average player in this test scored about 2 points. Football is random: a player expected to score 4 will often score 1 or 10,
+                so use the numbers to compare players, not as a promise.
               </p>
             </div>
           </div>

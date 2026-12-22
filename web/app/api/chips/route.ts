@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     ]);
     const current = bootstrap.events.find((e: any) => e.is_current)?.id ?? bootstrap.events.find((e: any) => e.is_next)?.id ?? 1;
     const picks = await getPicks(entry, current, (p) => fpl(p));
-    return NextResponse.json(computeChips(bootstrap, fixtures, history, picks));
+    return NextResponse.json(await computeChips(bootstrap, fixtures, history, picks));
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     const status = msg.includes("404") || msg.includes("No team") ? 404 : 502;

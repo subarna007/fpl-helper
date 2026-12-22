@@ -173,6 +173,11 @@ export function moveReasons(m: SingleMove, opts: { model: Model; startGW: number
   } else if (Math.abs(a.gf - b.gf) >= 0.15) {
     add(a.gf > b.gf, `Goals expected per match: ${inTeam} ${a.gf.toFixed(1)}, ${outTeam} ${b.gf.toFixed(1)}.`);
   }
+  if (m.inP.element_type === 1) {
+    const x = Number(m.inP.saves_per_90 ?? 0), y = Number(m.outP.saves_per_90 ?? 0);
+    if (Math.abs(x - y) >= 0.2)
+      add(x > y, `Saves per 90 minutes: ${inN} ${x.toFixed(1)}, ${outN} ${y.toFixed(1)}. Every three saves earn a point.`);
+  }
   if (m.inP.element_type !== 1) {
     const x = Number(m.inP.expected_goal_involvements_per_90 ?? 0), y = Number(m.outP.expected_goal_involvements_per_90 ?? 0);
     if (Math.abs(x - y) >= 0.05)

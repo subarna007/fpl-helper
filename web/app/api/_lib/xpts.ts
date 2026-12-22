@@ -1,38 +1,36 @@
 // Expected FPL points for one player in one gameweek.
 //
-// The model follows the FPL scoring rules point by point instead of using one
-// "form x difficulty" number:
+// The model is trained on every player and gameweek from 2021/22 up to this season (about
+// 140,000 rows). Small decision-tree models (gradient boosting) each predict one part of the FPL score: playing
+// time, goals, assists, bonus, cards, saves and defensive contributions. Clean sheets and goals
+// conceded follow from team ratings. The parts are added up with the FPL scoring rules, so every
+// prediction can still be explained.
 //
-//   minutes      chance of starting, of playing 60+, from starts this season and injury news
-//   goals        expected goals per 90 x expected minutes x how many goals his team should score here
-//   assists      the same with expected assists
-//   clean sheet  probability his team concedes 0 (Poisson), if he plays 60+
-//   conceded     -1 per 2 goals conceded (GK/DEF)
-//   saves        1 per 3 saves (GK)
-//   defensive    2 points when he reaches the defensive-contribution target
-//                (10 for defenders, 12 for midfielders and forwards); uses how often
-//                he actually reached it in his matches this season
-//   bonus        bonus points per 90 this season
-//   cards        yellow and red cards per 90
+// Inputs, all known before the deadline:
+//   recent form   minutes, starts, xG, xA, goals, bonus and more, averaged over a player's last few
+//                 matches (half-life 2.5), last couple of months (8) and last season or so (25)
+//   the match     goals each side should score, from attack and defence ratings updated after every match
+//   availability  FPL's injury and suspension news, with expected return dates
 //
-// Team goals come from a Poisson model: each team's attack and defence are
-// estimated from this season's expected goals (xG) and real goals, shrunk towards
-// the league average when few games have been played, with home advantage
-// measured from this season's results.
+// The trees and last season's player histories are in ./model. How they were trained: /training.
+
+import trees from "./model/trees.json";
+import past from "./model/history.json";
+import { loadHistory, playedGws, type GwStats } from "./history";
 
 type Any = any;
+type Tree = [number[], number[], number[], number[], number[]];
+type Forest = { link: string; features: string[]; trees: Tree[] };
+
+const FORESTS = trees as unknown as Record<string, Forest>;
+const PAST = past as unknown as {
+  season: number; lambda_: number[]; gap: number; avgGoals: number;
+  teamCfg: { k: number; wx: number; carry: number; H: number; promo: number[] };
+  teams: Record<string, number[]>; priors: Record<string, number[]>; players: Record<string, number[]>;
+};
 
 const POS = { 1: "GKP", 2: "DEF", 3: "MID", 4: "FWD" } as const;
 const DC_TARGET: Record<number, number> = { 1: Infinity, 2: 10, 3: 12, 4: 12 };
-
-// per-90 priors used when a player has played few minutes
-const PRIOR: Record<number, { xg: number; xa: number; bonus: number; dc: number }> = {
-  1: { xg: 0, xa: 0.01, bonus: 0.25, dc: 0 },
-  2: { xg: 0.04, xa: 0.05, bonus: 0.25, dc: 8 },
-  3: { xg: 0.12, xa: 0.12, bonus: 0.25, dc: 7 },
-  4: { xg: 0.3, xa: 0.08, bonus: 0.3, dc: 4 },
-};
-const PRIOR_MIN = 450; // weight of the prior, in minutes
 
 export type FixtureCtx = {
   oppId: number;
@@ -54,75 +52,97 @@ export type Prediction = {
   reasons: string[];
 };
 
-function poisson(k: number, l: number) {
-  let p = Math.exp(-l);
-  for (let i = 1; i <= k; i++) p *= l / i;
-  return p;
-}
-function pAtLeast(k: number, l: number) {
-  let s = 0;
-  for (let i = 0; i < k; i++) s += poisson(i, l);
-  return Math.max(0, 1 - s);
-}
-// E[floor(X / n)] for X ~ Poisson(l)
-function expFloorDiv(l: number, n: number) {
-  let e = 0;
-  for (let i = n; i < 40; i++) e += Math.floor(i / n) * poisson(i, l);
-  return e;
-}
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const num = (x: any) => (x == null || x === "" ? 0 : Number(x));
 
+// E[floor(X / n)] for X ~ Poisson(l)
+function expFloorDiv(l: number, n: number) {
+  let e = 0, p = Math.exp(-l);
+  for (let i = 1; i < 20; i++) { p *= l / i; if (i >= n) e += Math.floor(i / n) * p; }
+  return e;
+}
+
+/** The raw score of one forest: walk every tree and add up the leaves. */
+function forest(name: string, x: Record<string, number>) {
+  const f = FORESTS[name];
+  const v = f.features.map((k) => x[k]);
+  let s = 0;
+  for (const [feat, thr, left, right, leaf] of f.trees) {
+    let i = feat.length ? 0 : -1;
+    while (i >= 0) i = v[feat[i]] <= thr[i] ? left[i] : right[i];
+    s += leaf[-i - 1];
+  }
+  return s;
+}
+const logistic = (x: number) => 1 / (1 + Math.exp(-x));
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** "Expected back 2 Jan" or "Suspended until 2 Jan" as a time, or null when no date is given. */
+export function returnDate(news: string | null | undefined, near: number): number | null {
+  const m = /(?:back|until)\s+(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.exec(news ?? "");
+  if (!m || !Number.isFinite(near)) return null;
+  const year = new Date(near).getUTCFullYear();
+  const options = [year - 1, year, year + 1].map((y) => Date.UTC(y, MONTHS.indexOf(m[2].toLowerCase()), Number(m[1])));
+  return options.sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0]; // the news gives no year
+}
+
+// indexes of the running totals kept for each player and window
+const S = { min: 0, st: 1, app: 2, p60: 3, xg: 4, xa: 5, go: 6, bo: 7, bp: 8, sv: 9, yc: 10, dchit: 11, dcn: 12, dc: 13, inf: 14, as: 15, g: 16 };
+const NSTAT = 17;
+const PRIOR_MIN = [180, 270, 450];
+const WIN = ["f", "m", "s"];
+
+type State = { season: number; lastMin: number; lastStart: number; seen: number; w: number[][]; recent: { start: number; n: number }[] };
+
 export type Model = ReturnType<typeof buildModel>;
 
-export function buildModel(bootstrap: Any, fixtures: Any[]) {
+export function buildModel(bootstrap: Any, fixtures: Any[], history: GwStats[]) {
+  const season = Number(String(bootstrap.events[0]?.deadline_time ?? "").slice(0, 4)) || PAST.season + 1;
   const teams = new Map<number, Any>();
   for (const t of bootstrap.teams) teams.set(t.id, t);
+  const cfg = PAST.teamCfg;
+  const HOME = cfg.H, AWAY = 2 - cfg.H;
+  const gws = [...history].sort((a, b) => a.gw - b.gw);
 
-  const done = fixtures.filter((f) => f.finished || f.finished_provisional);
-  const nGames = Math.max(1, done.length);
-  const goals = done.reduce((s, f) => s + num(f.team_h_score) + num(f.team_a_score), 0);
-  const homeGoals = done.reduce((s, f) => s + num(f.team_h_score), 0);
-  const leagueGoals = done.length >= 20 ? goals / nGames : 2.75; // per match, both teams
-  const homeShare = done.length >= 20 && goals > 0 ? homeGoals / goals : 0.55;
-  const HOME = 2 * homeShare; // e.g. 1.12
-  const AWAY = 2 - HOME;
-  const perTeam = leagueGoals / 2;
-
-  // games, goals for/against per team
-  const tg = new Map<number, { g: number; gf: number; ga: number }>();
-  for (const t of bootstrap.teams) tg.set(t.id, { g: 0, gf: 0, ga: 0 });
-  for (const f of done) {
-    const h = tg.get(f.team_h), a = tg.get(f.team_a);
-    if (h) { h.g++; h.gf += num(f.team_h_score); h.ga += num(f.team_a_score); }
-    if (a) { a.g++; a.gf += num(f.team_a_score); a.ga += num(f.team_h_score); }
-  }
-
-  // team xG for (sum of players' xG) and xG against (minutes-weighted xGC per 90)
-  const txg = new Map<number, { xg: number; xgcMin: number; mins: number }>();
-  for (const t of bootstrap.teams) txg.set(t.id, { xg: 0, xgcMin: 0, mins: 0 });
-  for (const p of bootstrap.elements) {
-    const t = txg.get(p.team);
-    if (!t) continue;
-    t.xg += num(p.expected_goals);
-    const m = num(p.minutes);
-    if (m > 0) { t.xgcMin += num(p.expected_goals_conceded_per_90) * m; t.mins += m; }
-  }
-
+  // ---- team ratings: start from last season, then move after every match ----
   const strength = new Map<number, { att: number; def: number }>();
   for (const t of bootstrap.teams) {
-    const g = tg.get(t.id)!, x = txg.get(t.id)!;
-    const games = g.g;
-    if (games === 0) { strength.set(t.id, { att: 1, def: 1 }); continue; }
-    const xgf = x.xg / games;
-    const xga = x.mins > 0 ? x.xgcMin / x.mins : perTeam;
-    const gf = g.gf / games, ga = g.ga / games;
-    const attRaw = (0.65 * xgf + 0.35 * gf) / perTeam;
-    const defRaw = (0.65 * xga + 0.35 * ga) / perTeam;
-    const w = games / (games + 4); // shrink towards average early in the season
-    strength.set(t.id, { att: w * attRaw + (1 - w), def: w * defRaw + (1 - w) });
+    const old = PAST.teams[String(t.code)];
+    strength.set(t.id, old
+      ? { att: 1 + cfg.carry * (old[0] - 1), def: 1 + cfg.carry * (old[1] - 1) }
+      : { att: cfg.promo[0], def: cfg.promo[1] }); // promoted clubs score less and concede more
+  }
+  const all = [...strength.values()];
+  const mA = all.reduce((s, x) => s + x.att, 0) / all.length, mD = all.reduce((s, x) => s + x.def, 0) / all.length;
+  for (const x of all) { x.att /= mA; x.def /= mD; }
+  let perTeam = PAST.avgGoals;
+  const teamOf = new Map<number, number>();
+  for (const p of bootstrap.elements) teamOf.set(p.id, p.team);
+  for (const { gw, rows } of gws) {
+    const xg = new Map<number, number>();
+    for (const [id, r] of Object.entries(rows)) {
+      const t = teamOf.get(Number(id));
+      if (t != null) xg.set(t, (xg.get(t) ?? 0) + r[2]);
+    }
+    const fx = fixtures.filter((f) => f.event === gw && f.team_h_score != null && f.team_a_score != null);
+    const count = new Map<number, number>();
+    for (const f of fx) for (const t of [f.team_h, f.team_a]) count.set(t, (count.get(t) ?? 0) + 1);
+    const moves: [number, number, number][] = [];
+    for (const f of fx) {
+      for (const [t, o, goals, where] of [[f.team_h, f.team_a, num(f.team_h_score), HOME], [f.team_a, f.team_h, num(f.team_a_score), AWAY]] as const) {
+        const expected = perTeam * strength.get(t)!.att * strength.get(o)!.def * where;
+        const x = xg.has(t) ? xg.get(t)! / count.get(t)! : goals;
+        moves.push([t, o, cfg.wx * x + (1 - cfg.wx) * goals - expected]);
+      }
+    }
+    for (const [t, o, d] of moves) {
+      strength.get(t)!.att *= Math.exp(cfg.k * d);
+      strength.get(o)!.def *= Math.exp(cfg.k * d);
+      perTeam *= Math.exp(0.002 * d);
+    }
   }
 
   function expGoals(teamId: number, oppId: number, home: boolean) {
@@ -130,56 +150,97 @@ export function buildModel(bootstrap: Any, fixtures: Any[]) {
     const o = strength.get(oppId) ?? { att: 1, def: 1 };
     return perTeam * a.att * o.def * (home ? HOME : AWAY);
   }
-  // a team's average expected goals against an average opponent (neutral venue)
-  const avgFor = (teamId: number) => perTeam * (strength.get(teamId)?.att ?? 1);
-  const avgAgainst = (teamId: number) => perTeam * (strength.get(teamId)?.def ?? 1);
 
-  // how often each player reached the defensive-contribution target this season
-  const dcHits = new Map<number, number>();
-  const byId = new Map<number, Any>();
-  for (const p of bootstrap.elements) byId.set(p.id, p);
-  for (const f of done) {
-    const st = (f.stats ?? []).find((s: Any) => s.identifier === "defensive_contribution");
-    if (!st) continue;
-    for (const side of ["h", "a"]) {
-      for (const row of st[side] ?? []) {
-        const p = byId.get(row.element);
-        if (p && num(row.value) >= DC_TARGET[p.element_type]) dcHits.set(row.element, (dcHits.get(row.element) ?? 0) + 1);
-      }
+  // ---- player form: running totals where older matches count less ----
+  const L = PAST.lambda_;
+  const states = new Map<number, State>();
+  for (const p of bootstrap.elements) {
+    const pos = num(p.element_type);
+    const old = PAST.players[String(p.code)];
+    const s: State = { season: old?.[0] ?? season, lastMin: old?.[1] ?? 0, lastStart: old?.[2] ?? 0, seen: 0, w: [], recent: [] };
+    for (let j = 0; j < 3; j++) {
+      const fade = old && old[0] < season ? L[j] ** (PAST.gap + 38 * (season - old[0] - 1)) : 1;
+      s.w.push(Array.from({ length: NSTAT }, (_, k) => (old ? old[3 + j * NSTAT + k] * fade : 0)));
     }
+    for (const g of gws) {
+      const n = g.matches[p.id];
+      if (!n) continue;
+      const r = g.rows[p.id];
+      const v = new Array(NSTAT).fill(0);
+      if (r) {
+        const [min, st, xg, xa, go, bo, bp, sv, yc, dc, inf, as] = r;
+        v[S.min] = min; v[S.st] = st; v[S.xg] = xg; v[S.xa] = xa; v[S.go] = go; v[S.bo] = bo; v[S.bp] = bp;
+        v[S.sv] = sv; v[S.yc] = yc; v[S.dc] = dc; v[S.inf] = inf; v[S.as] = as;
+        v[S.app] = min > 0 ? 1 : 0; v[S.p60] = min >= 60 ? 1 : 0;
+        v[S.dchit] = dc >= DC_TARGET[pos] ? 1 : 0; v[S.dcn] = st;
+      }
+      v[S.g] = n;
+      for (let j = 0; j < 3; j++) for (let k = 0; k < NSTAT; k++) s.w[j][k] = s.w[j][k] * L[j] ** n + v[k];
+      s.lastMin = v[S.min] / n; s.lastStart = v[S.st] / n; s.seen += n;
+      s.recent.push({ start: v[S.st], n });
+    }
+    states.set(p.id, s);
   }
 
-  function fixturesFor(teamId: number, gw: number): Any[] {
-    return fixtures.filter((f) => f.event === gw && (f.team_h === teamId || f.team_a === teamId));
+  // the first gameweek the results do not cover yet; predictions further ahead are less certain
+  const lastPlayed = Math.max(0, ...playedGws(bootstrap, fixtures).map((e: Any) => e.id));
+
+  /** Everything about the player that does not depend on the opponent. */
+  function playerInputs(p: Any, gw: number) {
+    const s = states.get(p.id)!;
+    const pos = num(p.element_type);
+    const x: Record<string, number> = {
+      pos, value: num(p.now_cost), lastmin: s.lastMin, laststart: s.lastStart, gseen: s.seen,
+      h: Math.min(7, Math.max(0, gw - lastPlayed - 1)),
+    };
+    s.w.forEach((w, j) => {
+      const k = WIN[j], g = Math.max(w[S.g], 1e-6) + 0.5, m = w[S.min];
+      x[`g_${k}`] = w[S.g]; x[`sr_${k}`] = w[S.st] / g; x[`mg_${k}`] = m / g; x[`ap_${k}`] = w[S.app] / g; x[`p6_${k}`] = w[S.p60] / g;
+      const rate = (name: string, i: number) => {
+        x[`${name}_${k}`] = ((w[i] + PAST.priors[name][pos] * PRIOR_MIN[j]) / (m + PRIOR_MIN[j])) * 90;
+      };
+      rate("xg", S.xg); rate("xa", S.xa); rate("as", S.as); rate("go", S.go); rate("bo", S.bo); rate("bp", S.bp); rate("sv", S.sv); rate("yc", S.yc); rate("inf", S.inf);
+      const n = w[S.dcn], known = s.w[2][S.dcn] > 0;
+      x[`dcr_${k}`] = known ? w[S.dchit] / (n + 3) : -1;
+      x[`dc9_${k}`] = known ? (w[S.dc] / (n * 85 + 200)) * 90 : -1;
+      x[`dcs_${k}`] = n;
+    });
+    return x;
   }
 
-  function minutesModel(p: Any) {
-    const games = Math.max(1, tg.get(p.team)?.g ?? 1);
-    const starts = num(p.starts);
-    const minutes = num(p.minutes);
-    const startRate = Math.min(0.97, (starts + 0.3) / (games + 0.6));
-    const minsPerStart = starts > 0 ? Math.min(90, Math.max(45, minutes / Math.max(starts, 1))) : 60;
+  const kickoffOf = (gw: number) => {
+    const t = fixtures.filter((f) => f.event === gw && f.kickoff_time).map((f) => Date.parse(f.kickoff_time));
+    return t.length ? Math.min(...t) : Date.parse(bootstrap.events.find((e: Any) => e.id === gw)?.deadline_time ?? "");
+  };
 
-    // availability from injury / suspension news
-    let avail = 1;
-    let availNote = "";
+  /** Share of his normal chance of playing, from FPL's news. Return rates are from this season's injuries. */
+  function availability(p: Any, gw: number) {
     const chance = p.chance_of_playing_next_round;
-    if (p.status === "u" || p.status === "n") { avail = 0; availNote = "Not available (left the club or on loan)"; }
-    else if (p.status === "s") { avail = chance != null ? num(chance) / 100 : 0; availNote = "Suspended"; }
-    else if (p.status === "i") { avail = chance != null ? num(chance) / 100 : 0; availNote = `Injured${p.news ? `: ${p.news}` : ""}`; }
-    else if (chance != null && num(chance) < 100) { avail = num(chance) / 100; availNote = `${num(chance)}% chance of playing${p.news ? ` (${p.news})` : ""}`; }
-
-    const pStart = avail * startRate;
-    const pSub = avail * (1 - startRate) * 0.45; // non-starters come off the bench a little under half the time
-    const p60 = pStart * (minsPerStart >= 80 ? 0.93 : minsPerStart >= 70 ? 0.8 : minsPerStart >= 60 ? 0.62 : 0.35);
-    const xMins = pStart * minsPerStart + pSub * 20;
-    return { games, starts, minutes, startRate, minsPerStart, avail, availNote, pStart, pSub, p60, xMins };
+    const ahead = Math.max(0, gw - targetGW(bootstrap));
+    if (p.status === "u" || p.status === "n") return { avail: 0, note: "Not available (left the club or on loan)" };
+    if (p.status === "i" || p.status === "s") {
+      const word = p.status === "s" ? "Suspended" : "Injured";
+      const note = p.news ? (p.status === "s" ? p.news : `${word}: ${p.news}`) : word;
+      if (ahead === 0) return { avail: num(chance) / 100, note };
+      const back = returnDate(p.news, kickoffOf(targetGW(bootstrap)));
+      if (back !== null) return { avail: kickoffOf(gw) >= back ? (p.status === "s" ? 1 : 0.8) : 0, note };
+      return { avail: p.status === "s" ? 1 : [0, 0.15, 0.35, 0.55, 0.65][ahead] ?? 0.8, note };
+    }
+    if (chance != null && num(chance) < 100)
+      return { avail: ahead === 0 ? num(chance) / 100 : 0.95, note: `${num(chance)}% chance of playing${p.news ? ` (${p.news})` : ""}` };
+    return { avail: 1, note: "" };
   }
 
-  const shrink = (rate: number, minutes: number, prior: number) => (rate * minutes + prior * PRIOR_MIN) / (minutes + PRIOR_MIN);
-
+  const memo = new Map<string, Prediction>();
   function predict(p: Any, gw: number): Prediction {
-    const pos = Number(p.element_type) as 1 | 2 | 3 | 4;
+    const key = `${p.id}:${gw}`;
+    let v = memo.get(key);
+    if (!v) { v = compute(p, gw); memo.set(key, v); }
+    return v;
+  }
+
+  function compute(p: Any, gw: number): Prediction {
+    const pos = num(p.element_type) as 1 | 2 | 3 | 4;
     const sc = bootstrap.game_config?.scoring ?? {};
     const pk = POS[pos];
     const goalPts = num(sc.goals_scored?.[pk] ?? [10, 6, 5, 4][pos - 1]);
@@ -188,47 +249,49 @@ export function buildModel(bootstrap: Any, fixtures: Any[]) {
     const dcPts = num(sc.defensive_contribution?.[pk] ?? [0, 2, 2, 2][pos - 1]);
     const astPts = num(sc.assists ?? 3);
 
-    const m = minutesModel(p);
-    const fxs = fixturesFor(p.team, gw);
-    const prior = PRIOR[pos];
-    const xg90 = shrink(num(p.expected_goals_per_90), m.minutes, prior.xg);
-    const xa90 = shrink(num(p.expected_assists_per_90), m.minutes, prior.xa);
-    const bonus90 = shrink(m.minutes > 0 ? (num(p.bonus) * 90) / m.minutes : 0, m.minutes, prior.bonus);
-    const saves90 = num(p.saves_per_90);
-    const yc90 = m.minutes > 0 ? (num(p.yellow_cards) * 90) / m.minutes : 0.1;
-    const rc90 = m.minutes > 0 ? (num(p.red_cards) * 90) / m.minutes : 0.005;
+    const x = playerInputs(p, gw);
+    const { avail, note } = availability(p, gw);
 
-    // defensive contribution: real hit rate per start, blended with a Poisson estimate
-    const dc90 = shrink(num(p.defensive_contribution_per_90), m.minutes, prior.dc);
-    const dcTarget = DC_TARGET[pos];
-    const dcPois = Number.isFinite(dcTarget) ? pAtLeast(dcTarget, (dc90 * m.minsPerStart) / 90) : 0;
-    const hits = dcHits.get(p.id) ?? 0;
-    const dcRate = Number.isFinite(dcTarget) ? (hits + 3 * dcPois) / (m.starts + 3) : 0;
+    // The training data includes weeks when players were injured without saying so. FPL's news covers
+    // that separately, so a player with no injury news is a little more likely to play than the trees say.
+    const shift = 0.37 * 0.84 ** x.h;
+    const rawApp = forest("app", x), rawStart = forest("starts", x), raw60 = forest("p60", x);
+    const app = logistic(rawApp + shift), start = Math.min(app, logistic(rawStart + shift)), p60 = Math.min(app, logistic(raw60 + shift));
+    const mins = (s: number, a: number) => s * 84 + Math.max(a - s, 0) * 20;
+    const app0 = logistic(rawApp);
+    const scale = (avail * mins(start, app)) / Math.max(1e-6, mins(Math.min(app0, logistic(rawStart)), app0));
 
     const parts: Record<string, number> = {
       minutes: 0, goals: 0, assists: 0, cleanSheet: 0, conceded: 0, saves: 0, defensive: 0, bonus: 0, cards: 0,
     };
     const ctxs: FixtureCtx[] = [];
+    const fxs = fixtures.filter((f) => f.event === gw && (f.team_h === p.team || f.team_a === p.team));
+    const own = strength.get(p.team) ?? { att: 1, def: 1 };
+    let goals = 0, assists = 0, dcProb = 0;
 
     for (const f of fxs) {
       const isHome = f.team_h === p.team;
       const oppId = isHome ? f.team_a : f.team_h;
       const teamGoals = expGoals(p.team, oppId, isHome);
       const oppGoals = expGoals(oppId, p.team, !isHome);
-      const attScale = teamGoals / avgFor(p.team);
-      const defScale = oppGoals / avgAgainst(p.team);
       const cs = Math.exp(-oppGoals);
-      const minFrac = m.xMins / 90;
+      x.muf = teamGoals; x.mua = oppGoals; x.home = isHome ? 1 : 0; x.att = own.att; x.dfn = own.def;
 
-      parts.minutes += (m.pStart + m.pSub) * 1 + m.p60 * 1;
-      parts.goals += xg90 * minFrac * attScale * goalPts;
-      parts.assists += xa90 * minFrac * attScale * astPts;
-      parts.cleanSheet += m.p60 * cs * csPts;
-      if (gcPts) parts.conceded += gcPts * expFloorDiv(oppGoals * Math.min(1, m.minsPerStart / 90), 2) * m.pStart;
-      if (pos === 1) parts.saves += expFloorDiv(((saves90 * m.minsPerStart) / 90) * Math.max(0.6, defScale), 3) * m.pStart;
-      parts.defensive += dcPts * dcRate * m.pStart;
-      parts.bonus += bonus90 * minFrac * (0.6 + 0.4 * Math.min(1.6, attScale));
-      parts.cards += -1 * yc90 * minFrac - 3 * rc90 * minFrac;
+      parts.minutes += avail * (app + p60);
+      if (pos > 1) {
+        const g = Math.exp(forest("goals_scored", x)) * scale;
+        const dc = logistic(forest("dchit", x)) * scale;
+        goals += g; dcProb += dc;
+        parts.goals += g * goalPts;
+        parts.defensive += dc * dcPts;
+      } else parts.saves += Math.exp(forest("saves", x)) * scale;
+      const a = Math.exp(forest("assists", x)) * scale;
+      assists += a;
+      parts.assists += a * astPts;
+      parts.cleanSheet += avail * p60 * cs * csPts;
+      if (gcPts) parts.conceded += gcPts * expFloorDiv(oppGoals * 0.95, 2) * p60 * avail;
+      parts.bonus += Math.exp(forest("bonus", x)) * scale;
+      parts.cards -= Math.exp(forest("cards", x)) * scale;
 
       ctxs.push({
         oppId,
@@ -242,18 +305,21 @@ export function buildModel(bootstrap: Any, fixtures: Any[]) {
       });
     }
 
-    for (const k of Object.keys(parts)) parts[k] = r2(parts[k]);
     const pts = r1(Object.values(parts).reduce((s, v) => s + v, 0));
+    for (const k of Object.keys(parts)) parts[k] = r2(parts[k]);
 
-    // reasons, in plain language, biggest contributions first
+    // ---- reasons, in plain language ----
     const reasons: string[] = [];
     const team = teams.get(p.team)?.short_name ?? "";
+    const s = states.get(p.id)!;
     if (fxs.length === 0) reasons.push(`${team} have no match this gameweek, so 0 points.`);
     else {
-      if (m.availNote) reasons.push(m.availNote + ".");
+      if (note) reasons.push(note.replace(/\.?$/, "."));
+      const last = s.recent.slice(-5);
+      const played = last.reduce((t, g) => t + g.n, 0), started = last.reduce((t, g) => t + g.start, 0);
       reasons.push(
-        `Started ${m.starts} of ${team}'s ${m.games} matches (about ${Math.round(m.minsPerStart)} minutes when he starts): ` +
-          `${pct(m.pStart)} chance he starts${fxs.length > 1 ? " each match" : ""}.`
+        `${played ? `Started ${started} of ${team}'s last ${played} ${played === 1 ? "match" : "matches"} (${num(p.starts)} this season): ` : "No matches yet this season: "}` +
+          `${pct(start * avail)} chance he starts${fxs.length > 1 ? " each match" : ""}.`
       );
       for (const c of ctxs) {
         reasons.push(
@@ -261,37 +327,38 @@ export function buildModel(bootstrap: Any, fixtures: Any[]) {
             (pos <= 2 ? ` (clean sheet chance ${pct(c.csProb)}).` : ".")
         );
       }
-      if (fxs.length > 1) reasons.push(`Double gameweek: two matches, so two chances to score.`);
-      const atk = parts.goals + parts.assists;
-      if (pos >= 2 && xg90 + xa90 > 0.05)
+      if (fxs.length > 1) reasons.push("Double gameweek: two matches, so two chances to score.");
+      if (pos >= 2 && goals + assists > 0.05) {
+        const m = s.w[0][S.min];
+        const now = m > 60 ? ((s.w[0][S.xg] + s.w[0][S.xa]) / m) * 90 : null;
+        const usual = num(p.expected_goals_per_90) + num(p.expected_assists_per_90);
+        const trend = now === null ? "" : now > usual * 1.25 && now - usual > 0.08 ? " His chances have gone up in recent matches." : now < usual * 0.75 && usual - now > 0.08 ? " His chances have dropped in recent matches." : "";
         reasons.push(
-          `${num(p.expected_goals_per_90).toFixed(2)} xG and ${num(p.expected_assists_per_90).toFixed(2)} xA per 90 this season: ${atk.toFixed(1)} points expected from goals and assists.`
+          `${num(p.expected_goals_per_90).toFixed(2)} xG and ${num(p.expected_assists_per_90).toFixed(2)} xA per 90 this season: ${(parts.goals + parts.assists).toFixed(1)} points expected from goals and assists.${trend}`
         );
+      }
       if (pos <= 2 && parts.cleanSheet > 0.3) reasons.push(`${parts.cleanSheet.toFixed(1)} points expected from a clean sheet.`);
-      if (pos === 1 && parts.saves > 0.2) reasons.push(`Makes ${saves90.toFixed(1)} saves per 90: ${parts.saves.toFixed(1)} points expected from saves.`);
-      if (dcPts && m.starts > 0 && (hits > 0 || dcRate > 0.15))
-        reasons.push(
-          `Reached the defensive contribution target (${dcTarget} actions) in ${hits} of ${m.starts} starts: ${parts.defensive.toFixed(1)} points expected.`
-        );
+      if (pos === 1 && parts.saves > 0.2) reasons.push(`Makes ${num(p.saves_per_90).toFixed(1)} saves per 90: ${parts.saves.toFixed(1)} points expected from saves.`);
+      if (pos > 1 && dcProb / fxs.length > 0.12)
+        reasons.push(`${pct(dcProb / fxs.length)} chance of reaching the defensive contribution target (${DC_TARGET[pos]} actions): ${parts.defensive.toFixed(1)} points expected.`);
       if (parts.bonus >= 0.4) reasons.push(`${num(p.bonus)} bonus points so far this season: ${parts.bonus.toFixed(1)} expected.`);
     }
 
-    return { pts, xMins: Math.round(m.xMins), pStart: r2(m.pStart), parts, fixtures: ctxs, reasons };
+    return { pts, xMins: Math.round(avail * mins(start, app)), pStart: r2(start * avail), parts, fixtures: ctxs, reasons };
   }
 
   return { predict, expGoals, strength, perTeam, HOME };
 }
 
-// one model per bootstrap object, so routes can call it many times cheaply
-const cache = new WeakMap<object, Model>();
-export function modelFor(bootstrap: Any, fixtures: Any[]): Model {
+// one model per bootstrap object, so a route can ask for it many times cheaply
+const cache = new WeakMap<object, Promise<Model>>();
+export function modelFor(bootstrap: Any, fixtures: Any[]): Promise<Model> {
   let m = cache.get(bootstrap);
-  if (!m) { m = buildModel(bootstrap, fixtures); cache.set(bootstrap, m); }
+  if (!m) {
+    m = loadHistory(bootstrap, fixtures).then((h) => buildModel(bootstrap, fixtures, h));
+    cache.set(bootstrap, m);
+  }
   return m;
-}
-
-export function xpts(p: Any, gw: number, bootstrap: Any, fixtures: Any[]) {
-  return modelFor(bootstrap, fixtures).predict(p, gw).pts;
 }
 
 // the gameweek predictions should be for: the next one once the current deadline has passed
