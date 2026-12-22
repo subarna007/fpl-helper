@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "./_components/AppShell";
 import Pitch from "./_components/Pitch";
@@ -26,6 +26,40 @@ const nextSteps = [
   { href: "/best-squad", Icon: StarIcon, title: "See the best squad", text: "A high-scoring 15 within £100m." },
 ];
 
+/** The model's best XI for the coming gameweek, so the page shows something real before a team is entered. */
+function BestThisWeek() {
+  const [best, setBest] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/best-squad?horizon=1")
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok || !Array.isArray(j.xi) || j.xi.length === 0) throw new Error("no squad");
+        if (live) setBest(j);
+      })
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (failed) return null;
+  if (!best) return <div className="skeleton h-[480px]" aria-label="Loading this week's best team" />;
+  return (
+    <section aria-label="Best team for the next gameweek" className="overflow-hidden rounded-2xl bg-white shadow-[0_24px_48px_-28px_rgba(14,26,43,0.45)]">
+      <div className="flex items-baseline justify-between gap-3 px-5 py-4">
+        <h2 className="font-display text-xl font-bold">The model’s £100m team for next gameweek</h2>
+        <Link href="/best-squad" className="shrink-0 text-sm font-semibold text-pitch hover:underline">
+          Full squad
+        </Link>
+      </div>
+      <Pitch squad={best.xi} captainId={best.captain?.id ?? null} showLegend={false} />
+    </section>
+  );
+}
+
 export default function Page() {
   const { entry, setEntry, savedEntry, data, loading, error, load } = useDashboard();
   const [tab, setTab] = useState<"live" | "next" | "squad">("live");
@@ -49,17 +83,16 @@ export default function Page() {
   if (!data) {
     return (
       <AppShell>
-        <div className="grid items-center gap-10 py-4 lg:grid-cols-[1.1fr_1fr] lg:py-10">
+        <div className="grid items-center gap-10 py-2 lg:grid-cols-[1fr_1.05fr] lg:gap-14 lg:py-6">
           <div>
-            <p className="font-semibold text-pitch">Fantasy Premier League, this season</p>
-            <h1 className="mt-2 font-display text-5xl font-bold leading-[0.95] sm:text-6xl">
-              See your squad.
+            <h1 className="font-display text-5xl font-bold leading-[0.95] sm:text-6xl">
+              Who to captain,
               <br />
-              Plan your transfers.
+              who to sell.
             </h1>
             <p className="mt-4 max-w-lg text-lg text-ink-2">
-              Enter your FPL team ID to see your players on the pitch, the best captain for this gameweek
-              and which transfers are worth making.
+              Enter your Fantasy Premier League team ID. You get live points, your best line-up for next
+              gameweek, and the transfers that are worth making.
             </p>
 
             <form
@@ -111,26 +144,7 @@ export default function Page() {
             </form>
           </div>
 
-          <div className="relative hidden lg:block" aria-hidden="true">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-pitch shadow-xl">
-              <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,0.06)_0_56px,transparent_56px_112px)]" />
-              <div className="absolute inset-6 rounded-xl border-2 border-white/40" />
-              <div className="absolute left-6 right-6 top-1/2 border-t-2 border-white/40" />
-              <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/40" />
-              <div className="absolute left-1/2 top-6 h-16 w-44 -translate-x-1/2 border-2 border-t-0 border-white/40" />
-              <div className="absolute bottom-6 left-1/2 h-16 w-44 -translate-x-1/2 border-2 border-b-0 border-white/40" />
-              {[
-                [50, 14], [22, 32], [40, 34], [60, 34], [78, 32],
-                [30, 56], [50, 54], [70, 56], [32, 78], [50, 82], [68, 78],
-              ].map(([x, y], i) => (
-                <span
-                  key={i}
-                  className="absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow-md"
-                  style={{ left: `${x}%`, top: `${y}%` }}
-                />
-              ))}
-            </div>
-          </div>
+          <BestThisWeek />
         </div>
       </AppShell>
     );

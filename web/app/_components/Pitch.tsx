@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Shirt from "./Shirt";
 
 type SquadPlayer = {
   id: number;
@@ -27,21 +28,6 @@ function diffClass(d: number) {
   if (d === 3) return "bg-[#E7E7E7] text-[#0E1A2B]";
   if (d === 4) return "bg-[#FF1751] text-white";
   return "bg-[#80072D] text-white";
-}
-
-function Shirt({ gk }: { gk: boolean }) {
-  return (
-    <svg viewBox="0 0 48 48" className="h-11 w-11 drop-shadow-[0_3px_4px_rgba(0,0,0,0.35)] sm:h-12 sm:w-12" aria-hidden="true">
-      <path
-        d="M17 5l-11 6 4 9 4-2v25h20V18l4 2 4-9-11-6c-1 3.4-3.7 5.5-7 5.5S18 8.4 17 5z"
-        fill={gk ? "#E8A300" : "#FFFFFF"}
-        stroke="#0E1A2B"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path d="M17 5c1 3.4 3.7 5.5 7 5.5S30 8.4 31 5" fill="none" stroke="#0E1A2B" strokeWidth="1.5" />
-    </svg>
-  );
 }
 
 type Pick = {
@@ -76,7 +62,7 @@ function PlayerSpot({
   const inner = (
     <>
       <span className="relative">
-        <Shirt gk={posNum(p) === 1} />
+        <Shirt team={p.teamShort} gk={posNum(p) === 1} />
         {isCaptain || isVice ? (
           <span
             className={[
