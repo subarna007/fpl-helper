@@ -1,317 +1,58 @@
+// The best 15 for £100m over the next gameweeks. The search is in app/api/_lib/optimise.ts.
 import { NextResponse } from "next/server";
-import { modelFor, targetGW, type Model } from "../_lib/xpts";
-import { FPL_HEADERS } from "../_lib/picks";
+import { fpl } from "../_lib/fpl";
+import { modelFor, targetGW } from "../_lib/xpts";
+import { bestXI, makeXp, playerRun, scoreHorizon } from "../_lib/squad";
+import { optimiseSquad } from "../_lib/optimise";
 
-// shared expected-points model (app/api/_lib/xpts.ts), built once per request
-let XP: Model | null = null;
-const xp = (p: any, gw: number) => (XP ? XP.predict(p, gw).pts : 0);
+export const maxDuration = 60;
 
-
-const FPL = "https://fantasy.premierleague.com/api";
-
-async function fetchJson(path: string) {
-  const r = await fetch(`${FPL}${path}`, { cache: "no-store", headers: FPL_HEADERS });
-  if (!r.ok) throw new Error(`FPL request failed: ${r.status}`);
-  return r.json();
-}
-
-// ---------- Inline projection helpers (no imports) ----------
-function clamp(n: number, a: number, b: number) {
-  return Math.max(a, Math.min(b, n));
-}
-
-function riskMultiplier(p: any) {
-  if (p.status && p.status !== "a") return 0.55;
-  const chance = p.chance_of_playing_next_round;
-  if (chance != null) {
-    const c = Number(chance);
-    if (c < 50) return 0.6;
-    if (c < 75) return 0.78;
-    if (c < 100) return 0.92;
-  }
-  return 1.0;
-}
-
-function minutesMultiplier(minutes: number) {
-  if (minutes > 1700) return 1.1;
-  if (minutes > 1200) return 1.03;
-  if (minutes > 700) return 0.98;
-  if (minutes > 300) return 0.85;
-  return 0.7;
-}
-
-function diffMultiplier(d: number) {
-  if (d <= 2) return 1.1;
-  if (d === 3) return 1.0;
-  if (d === 4) return 0.92;
-  return 0.86;
-}
-
-function posMultiplier(pos: number) {
-  if (pos === 4) return 1.25;
-  if (pos === 3) return 1.15;
-  if (pos === 2) return 0.95;
-  return 0.75;
-}
-
-function eoPressure(ownership: number) {
-  return clamp(ownership / 60, 0, 1);
-}
-
-function getFixture(fixtures: any[], teamId: number, gw: number) {
-  const fx = fixtures.find(
-    (f) => f.event === gw && (f.team_h === teamId || f.team_a === teamId)
-  );
-  if (!fx) return null;
-  const isHome = fx.team_h === teamId;
-  return {
-    isHome,
-    oppId: isHome ? fx.team_a : fx.team_h,
-    difficulty: isHome ? fx.team_h_difficulty : fx.team_a_difficulty,
-  };
-}
-
-
-
-function projectHorizon(p: any, gwStart: number, horizon: number, _fixtures: any[]) {
-  let sum = 0;
-  for (let i = 0; i < horizon; i++) sum += xp(p, gwStart + i);
-  return Number(sum.toFixed(2));
-}
-// -----------------------------------------------------------
-
-const formations = [
-  { def: 3, mid: 4, fwd: 3 },
-  { def: 3, mid: 5, fwd: 2 },
-  { def: 4, mid: 4, fwd: 2 },
-  { def: 4, mid: 3, fwd: 3 },
-  { def: 5, mid: 4, fwd: 1 },
-  { def: 5, mid: 3, fwd: 2 },
-];
-
-function bestXIPlusCaptain(
-  squad: any[],
-  gw: number,
-  fixtures: any[]
-): { total: number; xi: any[]; bench: any[]; captain: any } {
-  const scored = squad.map((p) => {
-    return { p, pts: xp(p, gw) };
-  });
-
-  const gk = scored.filter((x) => x.p.element_type === 1).sort((a, b) => b.pts - a.pts);
-  const def = scored.filter((x) => x.p.element_type === 2).sort((a, b) => b.pts - a.pts);
-  const mid = scored.filter((x) => x.p.element_type === 3).sort((a, b) => b.pts - a.pts);
-  const fwd = scored.filter((x) => x.p.element_type === 4).sort((a, b) => b.pts - a.pts);
-
-  let best = { total: -1, xi: [] as any[], captain: null as any };
-
-  for (const f of formations) {
-    if (gk.length < 1 || def.length < f.def || mid.length < f.mid || fwd.length < f.fwd) continue;
-    const xi = [gk[0], ...def.slice(0, f.def), ...mid.slice(0, f.mid), ...fwd.slice(0, f.fwd)];
-    const sum = xi.reduce((s, x) => s + x.pts, 0);
-    const cap = xi.slice().sort((a, b) => b.pts - a.pts)[0];
-    const total = sum + cap.pts; // captain double modeled by adding once more
-    if (total > best.total) best = { total, xi, captain: cap };
-  }
-
-  const xiIds = new Set(best.xi.map((x) => x.p.id));
-  const bench = scored
-    .filter((x) => !xiIds.has(x.p.id))
-    .sort((a, b) => b.pts - a.pts);
-
-  return {
-    total: Number(best.total.toFixed(2)),
-    xi: best.xi,
-    bench: bench.slice(0, 4),
-    captain: best.captain,
-  };
-}
-
-function horizonScore(squad: any[], gwStart: number, horizon: number, fixtures: any[]) {
-  let sum = 0;
-  for (let i = 0; i < horizon; i++) {
-    sum += bestXIPlusCaptain(squad, gwStart + i, fixtures).total;
-  }
-  return Number(sum.toFixed(2));
-}
-
-function validStructure(picks: any[]) {
-  const c = { 1: 0, 2: 0, 3: 0, 4: 0 } as any;
-  for (const p of picks) c[p.element_type] += 1;
-  return c[1] === 2 && c[2] === 5 && c[3] === 5 && c[4] === 3;
-}
-
-function clubCounts(picks: any[]) {
-  const c: Record<number, number> = {};
-  for (const p of picks) c[p.team] = (c[p.team] || 0) + 1;
-  return c;
-}
+const BUDGET = 1000;
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const horizon = Number(searchParams.get("horizon") || "5");
+  const asked = Number(new URL(req.url).searchParams.get("horizon") || "5");
+  const horizon = Math.min(8, Math.max(1, Math.round(asked) || 5));
+  try {
+    const [bootstrap, fixtures] = await Promise.all([fpl("/bootstrap-static/"), fpl("/fixtures/")]);
+    const model = modelFor(bootstrap, fixtures);
+    const xp = makeXp(model);
+    const startGW = targetGW(bootstrap);
+    const last = Math.max(...bootstrap.events.map((e: any) => e.id));
+    const weeks = Math.min(horizon, last - startGW + 1);
+    const gws = Array.from({ length: weeks }, (_, i) => startGW + i);
+    const teams = new Map<number, any>();
+    for (const t of bootstrap.teams) teams.set(t.id, t);
 
-  const [bootstrap, fixtures] = await Promise.all([
-    fetchJson("/bootstrap-static/"),
-    fetchJson("/fixtures/"),
-  ]);
-  XP = modelFor(bootstrap, fixtures);
-  const startGW = targetGW(bootstrap);
+    // players with real minutes first; early in the season nobody has any, so fall back to everyone
+    const search = { elements: bootstrap.elements, gws, budget: BUDGET, xp };
+    const found =
+      optimiseSquad({ ...search, minMinutes: 450, benchMinutes: 450 }) ??
+      optimiseSquad({ ...search, minMinutes: 0, benchMinutes: 0 });
+    if (!found || found.squad.length !== 15) throw new Error("no legal squad");
 
-  const currentEvent = startGW;
-
-  const teamsById = new Map<number, any>();
-  for (const t of bootstrap.teams) teamsById.set(t.id, t);
-
-  // Build a safe player pool
-  const pool = (bootstrap.elements as any[])
-    .filter((p) => (p.status ?? "a") === "a")
-    .filter((p) => Number(p.minutes || 0) >= 450)
-    .filter((p) => Number(p.chance_of_playing_next_round || 100) >= 75);
-
-  // Score pool over horizon, blend with EO slightly (premium feel)
-  const scored = pool.map((p) => {
-    const h = projectHorizon(p, currentEvent, horizon, fixtures);
-    const eo = eoPressure(Number(p.selected_by_percent ?? 0));
-    const blended = h * (1.0 + eo * 0.08);
-    return { p, h, blended: Number(blended.toFixed(3)) };
-  });
-
-  function top(pos: number, n: number) {
-    return scored
-      .filter((x) => x.p.element_type === pos)
-      .sort((a, b) => b.blended - a.blended)
-      .slice(0, n)
-      .map((x) => x.p);
+    const first = bestXI(found.squad, startGW, xp);
+    const out = (x: any) => ({
+      ...playerRun(x.p, { model, startGW, horizon: weeks, teams }),
+      teamShort: teams.get(x.p.team)?.short_name ?? "UNK",
+      next: x.pts,
+    });
+    return NextResponse.json(
+      {
+        startGW,
+        horizon: weeks,
+        cost: found.cost,
+        itb: Number(((BUDGET - found.cost) / 10).toFixed(1)),
+        horizonScore: Number(scoreHorizon(found.squad, startGW, weeks, xp).sum.toFixed(1)),
+        nextScore: Number(first.total.toFixed(1)),
+        captain: { id: first.captain.p.id, name: first.captain.p.web_name },
+        vice: { id: first.vice.p.id, name: first.vice.p.web_name },
+        xi: first.xi.map(out),
+        bench: first.bench.map(out),
+      },
+      // the same answer for everyone, so the server can reuse it for ten minutes
+      { headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "The FPL website did not answer. Try again in a few minutes." }, { status: 502 });
   }
-
-  const candGK = top(1, 12);
-  const candDEF = top(2, 60);
-  const candMID = top(3, 60);
-  const candFWD = top(4, 40);
-
-  // Initial team build with premium spine
-  const budgetTotal = 1000;
-  let budgetLeft = budgetTotal;
-  let picks: any[] = [];
-
-  function tryAdd(p: any) {
-    if (picks.some((x) => x.id === p.id)) return false;
-    if (budgetLeft - p.now_cost < 0) return false;
-
-    const cc = clubCounts(picks);
-    if ((cc[p.team] || 0) >= 3) return false;
-
-    picks.push(p);
-    budgetLeft -= p.now_cost;
-    return true;
-  }
-
-  // Force 2 premium attackers (captain candidates)
-  const premiumAttackers = [...candMID.slice(0, 20), ...candFWD.slice(0, 20)]
-    .sort((a, b) => projectHorizon(b, currentEvent, horizon, fixtures) - projectHorizon(a, currentEvent, horizon, fixtures))
-    .slice(0, 6);
-
-  for (const p of premiumAttackers) {
-    if (tryAdd(p) && picks.filter((x) => x.element_type === 3 || x.element_type === 4).length >= 2) break;
-  }
-
-  // Fill structure 2/5/5/3
-  for (const p of candGK) if (picks.filter((x) => x.element_type === 1).length < 2) tryAdd(p);
-  for (const p of candDEF) if (picks.filter((x) => x.element_type === 2).length < 5) tryAdd(p);
-  for (const p of candMID) if (picks.filter((x) => x.element_type === 3).length < 5) tryAdd(p);
-  for (const p of candFWD) if (picks.filter((x) => x.element_type === 4).length < 3) tryAdd(p);
-
-  // If structure still not perfect, fill cheapest missing
-  if (!validStructure(picks)) {
-    const byCheap = scored.map((x) => x.p).sort((a, b) => a.now_cost - b.now_cost);
-    for (const p of byCheap) {
-      if (validStructure(picks)) break;
-      const c = { 1: 0, 2: 0, 3: 0, 4: 0 } as any;
-      for (const x of picks) c[x.element_type] += 1;
-      const need =
-        c[1] < 2 ? 1 : c[2] < 5 ? 2 : c[3] < 5 ? 3 : c[4] < 3 ? 4 : null;
-      if (need && p.element_type === need) tryAdd(p);
-    }
-  }
-
-  // Local search improvements: try swaps within position for better horizon score
-  const poolsByPos: Record<number, any[]> = { 1: candGK, 2: candDEF, 3: candMID, 4: candFWD };
-
-  function scoreNow() {
-    return horizonScore(picks, currentEvent, horizon, fixtures);
-  }
-
-  let improved = true;
-  let iter = 0;
-  while (improved && iter < 6) {
-    iter++;
-    improved = false;
-
-    const base = scoreNow();
-    const clubs = clubCounts(picks);
-
-    for (let i = 0; i < picks.length; i++) {
-      const out = picks[i];
-      const pos = out.element_type;
-      const candidates = poolsByPos[pos] || [];
-
-      for (const inP of candidates.slice(0, 35)) {
-        if (picks.some((x) => x.id === inP.id)) continue;
-
-        const newBudgetLeft = budgetLeft + out.now_cost - inP.now_cost;
-        if (newBudgetLeft < 0) continue;
-
-        // club constraint
-        const after = { ...clubs };
-        after[out.team] = (after[out.team] || 0) - 1;
-        after[inP.team] = (after[inP.team] || 0) + 1;
-        if (after[inP.team] > 3) continue;
-
-        const next = picks.slice();
-        next[i] = inP;
-        if (!validStructure(next)) continue;
-
-        const nextScore = horizonScore(next, currentEvent, horizon, fixtures);
-        if (nextScore > base + 0.8) {
-          picks = next;
-          budgetLeft = newBudgetLeft;
-          improved = true;
-          break;
-        }
-      }
-      if (improved) break;
-    }
-  }
-
-  const gw1 = bestXIPlusCaptain(picks, currentEvent, fixtures);
-
-  function serialize(p: any) {
-    const t = teamsById.get(p.team);
-    return {
-      id: p.id,
-      name: p.web_name,
-      pos: p.element_type,
-      teamShort: t?.short_name ?? "UNK",
-      price: p.now_cost,
-    };
-  }
-
-  return NextResponse.json({
-    currentEvent,
-    horizon,
-    itb: Number((budgetLeft / 10).toFixed(1)),
-    horizonScore: horizonScore(picks, currentEvent, horizon, fixtures),
-    captain: gw1.captain ? serialize(gw1.captain.p) : null,
-    xi: gw1.xi.map((x) => serialize(x.p)),
-    bench: gw1.bench.map((x) => serialize(x.p)),
-    squad: picks.map((p) => ({
-      id: p.id,
-      name: p.web_name,
-      pos: p.element_type,
-      team: p.team,
-      price: p.now_cost,
-      horizonPoints: projectHorizon(p, currentEvent, horizon, fixtures),
-    })),
-  });
 }

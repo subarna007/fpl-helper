@@ -83,7 +83,7 @@ export default function Widgets({
 
                       {typeof c.ownership === "number" ? (
                         <span className="rounded-full bg-paper px-2 py-0.5">
-                          EO {c.ownership.toFixed(1)}%
+                          {c.ownership.toFixed(1)}% own him
                         </span>
                       ) : null}
 

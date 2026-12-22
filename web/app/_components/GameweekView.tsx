@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Card from "./Card";
 import Pitch from "./Pitch";
+import Targets from "./Targets";
 import { RefreshIcon } from "./Icons";
 
 type Fx = { oppShort: string; isHome: boolean; difficulty: number; kickoff: string | null; started: boolean; finished: boolean; minutesPlayed: number };
@@ -454,6 +455,13 @@ function NextView({ n }: { n: any }) {
           <Stat label="Best captain" value={<span className="text-2xl">{byId.get(best.cap ?? -1)?.name ?? "–"}</span>} />
         </div>
 
+        {n.players.some((p: any) => p.risk !== "ok") ? (
+          <div className="rounded-xl border border-gold/50 bg-gold/10 px-4 py-3 text-sm">
+            <b>Check before the deadline:</b>{" "}
+            {n.players.filter((p: any) => p.risk !== "ok").map((p: any) => `${p.name} (${p.risk})`).join("; ")}
+          </div>
+        ) : null}
+
         {gain >= 0.1 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pitch/30 bg-turf px-4 py-3 text-sm">
             <div>
@@ -530,6 +538,7 @@ function NextView({ n }: { n: any }) {
             <span>· number = projected points</span>
           </div>
         </Card>
+        {n.targets?.length ? <Targets list={n.targets} gwName={n.name} /> : null}
       </div>
 
       <div className="grid content-start gap-4">

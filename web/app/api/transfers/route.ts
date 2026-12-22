@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { modelFor, targetGW } from "../_lib/xpts";
 import { FPL_HEADERS, getPicks } from "../_lib/picks";
-import { makeXp, rankSingleTransfers, moveReasons } from "../_lib/squad";
+import { makeXp, rankSingleTransfers, moveReasons, playerRun } from "../_lib/squad";
 
 const FPL = "https://fantasy.premierleague.com/api";
 
@@ -52,8 +52,9 @@ export async function GET(req: Request) {
       seenOut.add(m.outP.id);
       final.push({
         pos: m.outP.element_type,
-        out: { id: m.outP.id, name: m.outP.web_name, price: m.outP.now_cost },
-        in: { id: m.inP.id, name: m.inP.web_name, price: m.inP.now_cost, ownership: Number(m.inP.selected_by_percent ?? 0) },
+        out: playerRun(m.outP, { model, startGW, horizon, teams }),
+        in: playerRun(m.inP, { model, startGW, horizon, teams }),
+        bankAfter: bank + m.selling - m.inP.now_cost,
         gain: Number(m.gain.toFixed(1)),
         reasons: moveReasons(m, { model, startGW, horizon, teams }),
       });
@@ -72,7 +73,29 @@ export async function GET(req: Request) {
     }
     final.sort((a, b) => b.gain - a.gain);
 
-    return NextResponse.json({ entry, currentEvent, startGW, horizon, bank, suggestions: final });
+    // what other managers are doing before this deadline
+    const mine = new Set(squad.map((p: any) => p.id));
+    const market = (key: "transfers_in_event" | "transfers_out_event") =>
+      [...bootstrap.elements]
+        .sort((a: any, b: any) => Number(b[key] ?? 0) - Number(a[key] ?? 0))
+        .slice(0, 6)
+        .filter((p: any) => Number(p[key] ?? 0) > 0)
+        .map((p: any) => ({
+          id: p.id,
+          name: p.web_name,
+          team: teams.get(p.team)?.short_name ?? "UNK",
+          pos: p.element_type,
+          price: p.now_cost,
+          count: Number(p[key]),
+          change: Number(p.cost_change_event ?? 0),
+          mine: mine.has(p.id),
+          next: xp(p, startGW),
+        }));
+
+    return NextResponse.json({
+      entry, currentEvent, startGW, horizon, bank, suggestions: final,
+      market: { bought: market("transfers_in_event"), sold: market("transfers_out_event") },
+    });
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     if (msg.includes("404") || msg.startsWith("No team found")) {

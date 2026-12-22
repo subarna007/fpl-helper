@@ -8,6 +8,7 @@ import Widgets from "./_components/Widgets";
 import Card from "./_components/Card";
 import Segmented from "./_components/Segmented";
 import GameweekView from "./_components/GameweekView";
+import { money } from "./_components/Fixture";
 import { useDashboard } from "./_state/DashboardContext";
 import { ArrowIcon, InfoIcon, PlanIcon, SwapIcon, StarIcon } from "./_components/Icons";
 
@@ -21,7 +22,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const nextSteps = [
-  { href: "/plan", Icon: PlanIcon, title: "Plan the next gameweeks", text: "Roll, one transfer or a -4 hit, compared over 3 or 5 gameweeks." },
+  { href: "/plan", Icon: PlanIcon, title: "Plan the next gameweeks", text: "Who to sell, who to buy and how many points it gains you." },
   { href: "/transfers", Icon: SwapIcon, title: "Find upgrades", text: "Players worth bringing in, with the reasons." },
   { href: "/best-squad", Icon: StarIcon, title: "See the best squad", text: "A high-scoring 15 within £100m." },
 ];
@@ -55,7 +56,7 @@ function BestThisWeek() {
           Full squad
         </Link>
       </div>
-      <Pitch squad={best.xi} captainId={best.captain?.id ?? null} showLegend={false} />
+      <Pitch squad={best.xi.map((p: any) => ({ ...p, caption: `${money(p.price)}, ${p.next.toFixed(1)} pts` }))} captainId={best.captain?.id ?? null} showLegend={false} />
     </section>
   );
 }

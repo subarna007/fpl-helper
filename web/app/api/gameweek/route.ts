@@ -177,8 +177,54 @@ async function build(entry: string) {
     const starters = players.filter((p) => p.starter);
     const best = [...starters].sort((a, b) => b.projected - a.projected);
     const cap = starters.find((p) => p.isCaptain) ?? best[0];
+
+    // the best players he does not own, by expected points next gameweek
+    const bank = Number(picksResp.entry_history?.bank ?? 0);
+    const owned = new Set(picks.map((pk) => pk.element));
+    const mine = picks.map((pk) => elements.get(pk.element)).filter(Boolean);
+    const perClub = new Map<number, number>();
+    for (const p of mine) perClub.set(p.team, (perClub.get(p.team) ?? 0) + 1);
+    const projectedById = new Map(players.map((p) => [p.id, p.projected]));
+    const ranked = (bootstrap.elements as any[])
+      .filter((p) => !owned.has(p.id) && p.status !== "u" && p.status !== "n" && p.can_select !== false)
+      .map((p) => ({ p, pr: model.predict(p, next.id) }))
+      .sort((a, b) => b.pr.pts - a.pr.pts);
+    const keep = new Set<any>();
+    for (const pos of [1, 2, 3, 4]) ranked.filter((x) => x.p.element_type === pos).slice(0, 8).forEach((x) => keep.add(x));
+    ranked.filter((x) => Number(x.p.selected_by_percent ?? 0) < 10).slice(0, 8).forEach((x) => keep.add(x));
+    const targets = ranked.filter((x) => keep.has(x)).map(({ p, pr }) => {
+      // the weakest player in the same position he could be swapped for
+      const same = mine
+        .filter((m) => m.element_type === p.element_type)
+        .filter((m) => m.team === p.team || (perClub.get(p.team) ?? 0) < 3)
+        .sort((a, b) => (projectedById.get(a.id) ?? 0) - (projectedById.get(b.id) ?? 0));
+      const swap = same.find((m) => m.now_cost + bank >= p.now_cost) ?? null;
+      const richest = same.length ? Math.max(...same.map((m) => m.now_cost)) : null;
+      return {
+        id: p.id,
+        name: p.web_name,
+        teamShort: teams.get(p.team)?.short_name ?? "UNK",
+        pos: p.element_type,
+        price: p.now_cost,
+        own: Number(p.selected_by_percent ?? 0),
+        form: Number(p.form ?? 0),
+        chance: p.chance_of_playing_next_round ?? null,
+        projected: pr.pts,
+        fixtures: fixturesFor(p.team, next.id),
+        parts: pr.parts,
+        reasons: pr.reasons,
+        swap: swap
+          ? { id: swap.id, name: swap.web_name, gain: Number((pr.pts - (projectedById.get(swap.id) ?? 0)).toFixed(1)) }
+          : null,
+        // how far short the money is, or null when the three-per-club rule is what blocks him
+        short: swap || richest === null ? null : p.now_cost - bank - richest,
+      };
+    });
+
     nextOut = {
       gw: next.id,
+      targets,
+      bank,
       name: next.name,
       deadline: next.deadline_time,
       // your lineup as it is now, with your own captain's points doubled

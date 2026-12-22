@@ -42,8 +42,8 @@ function formationOf(xi: Scored[]) {
 // Searches for a strong legal 15 (2 GK, 5 DEF, 5 MID, 3 FWD, at most 3 per club, within budget)
 // that maximises the best XI + captain over the given gameweeks. Starts from the cheapest legal
 // squad and keeps making the best upgrade (one player, then pairs of players) until none helps.
-export function optimiseSquad(opts: { elements: Any[]; gws: number[]; budget: number; xp: Xp }) {
-  const { elements, gws, budget, xp } = opts;
+export function optimiseSquad(opts: { elements: Any[]; gws: number[]; budget: number; xp: Xp; minMinutes?: number; benchMinutes?: number }) {
+  const { elements, gws, budget, xp, minMinutes = 180, benchMinutes = 1 } = opts;
   const horizon = (p: Any) => gws.reduce((s, g) => s + xp(p, g), 0);
 
   const avail = elements.filter((p) => (p.status ?? "a") === "a" && !isFlagged(p));
@@ -52,8 +52,8 @@ export function optimiseSquad(opts: { elements: Any[]; gws: number[]; budget: nu
   const SIZE: Record<number, [number, number]> = { 1: [8, 3], 2: [24, 6], 3: [24, 6], 4: [16, 4] };
   for (const pos of [1, 2, 3, 4]) {
     const all = avail.filter((p) => p.element_type === pos);
-    const best = all.filter((p) => num(p.minutes) >= 180).map((p) => ({ p, h: horizon(p) })).sort((a, b) => b.h - a.h).slice(0, SIZE[pos][0]).map((x) => x.p);
-    const cheap = all.filter((p) => num(p.minutes) > 0).sort((a, b) => a.now_cost - b.now_cost || horizon(b) - horizon(a)).slice(0, SIZE[pos][1]);
+    const best = all.filter((p) => num(p.minutes) >= minMinutes).map((p) => ({ p, h: horizon(p) })).sort((a, b) => b.h - a.h).slice(0, SIZE[pos][0]).map((x) => x.p);
+    const cheap = all.filter((p) => num(p.minutes) >= benchMinutes).sort((a, b) => a.now_cost - b.now_cost || horizon(b) - horizon(a)).slice(0, SIZE[pos][1]);
     const seen = new Set<number>();
     pools[pos] = [...best, ...cheap].filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
     const seen2 = new Set<number>();

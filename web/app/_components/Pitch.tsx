@@ -14,6 +14,7 @@ type SquadPlayer = {
   risk?: string;
   caption?: string; // replaces the fixture/price line, e.g. live points
   captionClass?: string;
+  isNew?: boolean; // just transferred in
 };
 
 function posNum(p: SquadPlayer) {
@@ -55,7 +56,7 @@ function PlayerSpot({
   const selected = selectedId === p.id;
   const dim = dimIds?.has(p.id) ?? false;
   const cls = [
-    "group relative flex w-[76px] flex-col items-center rounded-lg text-center transition sm:w-[96px]",
+    "group relative flex w-[76px] min-w-0 shrink flex-col items-center rounded-lg text-center transition sm:w-[96px]",
     selected ? "-translate-y-1 ring-4 ring-gold ring-offset-2 ring-offset-transparent" : "hover:-translate-y-0.5",
     dim ? "opacity-40" : "",
   ].join(" ");
@@ -73,6 +74,11 @@ function PlayerSpot({
             {isCaptain ? "C" : "V"}
           </span>
         ) : null}
+        {p.isNew ? (
+          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-gold px-1.5 text-[10px] font-bold text-ink ring-2 ring-white">
+            New
+          </span>
+        ) : null}
         {flagged ? (
           <span
             className="absolute -left-2 -top-1 grid h-5 w-5 place-items-center rounded-full bg-gold text-[11px] font-bold text-ink ring-2 ring-white"
@@ -84,7 +90,7 @@ function PlayerSpot({
       </span>
       <span
         className={[
-          "mt-1 w-full truncate rounded-t-md px-1 py-0.5 text-[11px] font-semibold sm:text-xs",
+          "mt-1 w-full truncate rounded-t-md px-0.5 py-0.5 text-[11px] font-semibold sm:text-xs",
           bench ? "bg-ink/90 text-white" : "bg-ink text-white group-hover:bg-pitch-dark",
         ].join(" ")}
       >
@@ -92,7 +98,7 @@ function PlayerSpot({
       </span>
       <span
         className={[
-          "tabular w-full rounded-b-md px-1 py-0.5 text-[10px] font-semibold sm:text-[11px]",
+          "tabular w-full whitespace-nowrap rounded-b-md px-0.5 py-0.5 text-[10px] tracking-tight font-semibold sm:text-[11px]",
           p.caption !== undefined ? (p.captionClass ?? "bg-white text-ink") : fx ? diffClass(fx.difficulty ?? 3) : "bg-white text-ink",
         ].join(" ")}
       >
@@ -155,7 +161,7 @@ export default function Pitch({
 
   return (
     <div>
-      <div className="relative overflow-hidden bg-pitch px-2 py-6 sm:px-6">
+      <div className="relative overflow-hidden bg-pitch px-1.5 py-6 sm:px-6">
         {/* mowing stripes and pitch markings */}
         <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,0.055)_0_52px,transparent_52px_104px)]" />
         <div className="pointer-events-none absolute inset-3 rounded-lg border-2 border-white/30" />
@@ -163,7 +169,7 @@ export default function Pitch({
         <div className="pointer-events-none absolute left-1/2 top-3 h-[7%] w-[20%] -translate-x-1/2 border-2 border-t-0 border-white/30" />
         <div className="pointer-events-none absolute bottom-3 left-1/2 h-28 w-28 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-white/30" />
 
-        <div className="relative grid gap-5 sm:gap-7">
+        <div className="relative grid grid-cols-1 gap-5 sm:gap-7">
           {lines.map((line, i) => (
             <div key={i} className="flex justify-center gap-1 sm:gap-4">
               {line.map((p) => (
