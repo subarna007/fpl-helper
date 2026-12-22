@@ -3,7 +3,8 @@ import AppShell from "../../_components/AppShell";
 import Card from "../../_components/Card";
 import { BackIcon } from "../../_components/Icons";
 import { FPL_HEADERS } from "../../api/_lib/picks";
-import { modelFor } from "../../api/_lib/xpts";
+import { BreakdownBar, BreakdownKey, chances, percent } from "../../_components/Breakdown";
+import { modelFor, targetGW } from "../../api/_lib/xpts";
 
 function posName(t: number) {
   if (t === 1) return "Goalkeeper";
@@ -99,6 +100,10 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
     { label: "Points per game", value: String(player.points_per_game ?? "–") },
   ];
 
+  const nextGW = targetGW(bootstrap);
+  const forecast = model.predict(player, nextGW);
+  const odds = chances(forecast.pts);
+
   const flagged = player.status && player.status !== "a" && player.news;
 
   return (
@@ -159,6 +164,42 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           </div>
         </Card>
       </div>
+
+      <Card className="mt-5">
+        <div className="grid gap-6 p-5 lg:grid-cols-[1fr_300px]">
+          <div>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="font-display text-xl font-bold">Gameweek {nextGW} prediction</h2>
+              <span className="tabular font-display text-3xl font-bold text-pitch">{forecast.pts.toFixed(1)}</span>
+            </div>
+            {forecast.pts > 0 ? (
+              <>
+                <div className="mt-3"><BreakdownBar parts={forecast.parts} max={Object.values(forecast.parts).reduce((t, v) => t + Math.max(0, v), 0)} /></div>
+                <div className="mt-2"><BreakdownKey /></div>
+              </>
+            ) : null}
+            <ul className="mt-4 grid list-disc gap-1 pl-4 text-sm leading-relaxed">
+              {forecast.reasons.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+          </div>
+          <div className="self-start rounded-xl bg-paper p-4">
+            {forecast.fixtures.length === 1 ? (
+              <>
+                <h3 className="font-semibold">What could happen</h3>
+                <dl className="tabular mt-2 grid gap-1.5 text-sm">
+                  {([["2 points or fewer", odds.low], ["6 or more", odds.good], ["10 or more", odds.haul]] as const).map(([k, v]) => (
+                    <div key={k} className="flex justify-between"><dt className="text-ink-2">{k}</dt><dd className="font-semibold">{percent(v)}</dd></div>
+                  ))}
+                </dl>
+                <p className="mt-2 text-xs text-ink-2">How often players with this many expected points really got those scores.</p>
+              </>
+            ) : null}
+            <Link href={`/compare?ids=${player.id}`} className="mt-3 inline-block text-sm font-semibold text-pitch hover:underline">
+              Compare with another player
+            </Link>
+          </div>
+        </div>
+      </Card>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card className="overflow-hidden">

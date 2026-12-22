@@ -139,3 +139,11 @@ export function ShieldIcon(p: IconProps) {
     </Svg>
   );
 }
+
+export function CompareIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M12 4v16M4 8h5M4 12h3M4 16h5M15 8h5M15 12h3M15 16h5" />
+    </Svg>
+  );
+}

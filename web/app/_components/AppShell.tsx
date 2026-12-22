@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDashboard } from "../_state/DashboardContext";
-import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon, GridIcon, ChartIcon, ChipIcon, ShieldIcon } from "./Icons";
+import { PitchIcon, PlanIcon, SwapIcon, StarIcon, SearchIcon, GridIcon, ChartIcon, ChipIcon, ShieldIcon, CompareIcon } from "./Icons";
 
 const tabs = [
   { href: "/", label: "My team", Icon: PitchIcon },
@@ -12,9 +12,10 @@ const tabs = [
   { href: "/chips", label: "Chips", Icon: ChipIcon },
   { href: "/review", label: "Review", Icon: ChartIcon },
   { href: "/fixtures", label: "Fixtures", Icon: GridIcon },
-  { href: "/teams", label: "Teams", Icon: ShieldIcon },
+  { href: "/teams", label: "Teams", Icon: ShieldIcon, CompareIcon },
   { href: "/best-squad", label: "Best squad", Icon: StarIcon },
   { href: "/players", label: "Players", Icon: SearchIcon },
+  { href: "/compare", label: "Compare", Icon: CompareIcon },
 ];
 
 function isActive(path: string | null, href: string) {
@@ -49,7 +50,7 @@ export default function AppShell({
             <span className="whitespace-nowrap font-display text-xl font-bold tracking-wide">FPL Helper</span>
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
+          <nav aria-label="Main" className="hidden items-center gap-0.5 xl:flex">
             {tabs.map(({ href, label, Icon }) => {
               const active = isActive(path, href);
               return (
@@ -58,11 +59,11 @@ export default function AppShell({
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-medium transition xl:px-3 xl:text-[15px]",
+                    "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-medium transition 2xl:px-3",
                     active ? "bg-white text-ink" : "text-white/75 hover:bg-white/10 hover:text-white",
                   ].join(" ")}
                 >
-                  <Icon className="hidden h-[18px] w-[18px] xl:block" />
+                  <Icon className="hidden h-[18px] w-[18px] 2xl:block" />
                   {label}
                 </Link>
               );
@@ -71,7 +72,7 @@ export default function AppShell({
 
           {savedEntry ? (
             <div className="flex items-center gap-1 rounded-full bg-white/10 py-1 pl-3 pr-1 text-sm">
-              <span className="text-white/70 lg:hidden xl:inline">Team</span>
+              <span className="text-white/70 xl:hidden 2xl:inline">Team</span>
               <span className="tabular font-semibold">{savedEntry}</span>
               <button
                 type="button"
@@ -82,12 +83,12 @@ export default function AppShell({
               </button>
             </div>
           ) : (
-            <span className="hidden text-xs text-white/60 sm:block">Live data from the FPL API</span>
+            <span className="hidden text-xs text-white/60 sm:block xl:hidden 2xl:block">Live data from the FPL API</span>
           )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 md:pt-8">
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 xl:pb-12 md:pt-8">
         {title ? (
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -110,7 +111,7 @@ export default function AppShell({
       {/* bottom tab bar on phones */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur xl:hidden"
       >
         <div className="flex overflow-x-auto [scrollbar-width:none]">
           {tabs.map(({ href, label, Icon }) => {

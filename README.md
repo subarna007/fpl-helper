@@ -21,6 +21,7 @@ gameweeks. It reads live data from the official FPL API, so it follows the curre
 | Teams | How each club scores and concedes: goals by scorer position (goals by defenders are the best guide to set-piece danger), xG for and against, home and away, last six matches, penalty, corner and free-kick takers, the main attacking threats and the next five fixtures |
 | Best squad | The best 15 the search finds within £100m and three players per club for the next 1, 3 or 5 gameweeks, with prices, expected points and how many of them you already own |
 | Players | A sortable table of every player: expected points for the next gameweek and the next five, points per £m, xG, xA and defensive contributions per 90, goals against expected, ownership and set-piece duties, with filters for position, price and set-piece takers. Each player has a page with expected points for the next five fixtures, his last matches and his earlier seasons |
+| Compare | Up to four players side by side: where their expected points come from, chance of starting, next five fixtures, value, and how often players with the same prediction really scored 6 or 10 |
 
 The team ID is remembered in the browser, so you enter it once and every page uses it. On phones the
 pages are in a tab bar at the bottom of the screen.

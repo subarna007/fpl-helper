@@ -110,6 +110,9 @@ export default function Targets({ list, gwName }: { list: any[]; gwName: string 
                   </ul>
                   <div className="mt-3 flex gap-4 font-semibold text-pitch">
                     <Link href={`/player/${p.id}`} className="hover:underline">Player page</Link>
+                    <Link href={`/compare?ids=${[p.id, p.swap?.id].filter(Boolean).join(",")}`} className="hover:underline">
+                      {p.swap ? `Compare with ${p.swap.name}` : "Compare"}
+                    </Link>
                     <Link href="/plan" className="hover:underline">Plan a transfer</Link>
                   </div>
                 </div>
