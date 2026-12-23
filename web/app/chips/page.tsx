@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "../_components/AppShell";
+import { TeamNote } from "../_components/MyTransfers";
 import Card from "../_components/Card";
 import NeedTeam, { POS_SHORT } from "../_components/NeedTeam";
 import { useDashboard } from "../_state/DashboardContext";
@@ -40,7 +41,7 @@ function PlayerList({ players, captainId, showHorizon }: { players: PX[]; captai
 }
 
 export default function ChipsPage() {
-  const { savedEntry } = useDashboard();
+  const { savedEntry, teamQuery } = useDashboard();
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,7 +53,7 @@ export default function ChipsPage() {
       setLoading(true);
       setErr(null);
       try {
-        const r = await fetch(`/api/chips?entry=${encodeURIComponent(savedEntry)}`);
+        const r = await fetch(`/api/chips?${teamQuery}`);
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error ?? "Could not plan chips for that team.");
         setData(j);
@@ -62,7 +63,7 @@ export default function ChipsPage() {
         setLoading(false);
       }
     })();
-  }, [savedEntry]);
+  }, [teamQuery, savedEntry]);
 
   const weeks: any[] = data?.weeks ?? [];
   const wc: any[] = data?.wildcard ?? [];
@@ -79,6 +80,7 @@ export default function ChipsPage() {
       title="Chip planner"
       subtitle="The best week for each chip you still have, from the expected-points model, looking 8 gameweeks ahead. It assumes you keep your current 15."
     >
+      <TeamNote />
       {!savedEntry ? (
         <NeedTeam what="The planner checks which chips you have left and scores each one for every upcoming gameweek with your own squad." />
       ) : loading || (!data && !err) ? (

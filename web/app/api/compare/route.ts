@@ -15,10 +15,12 @@ export async function GET(req: Request) {
     const horizon = Math.min(5, last - startGW + 1);
     const teams = new Map<number, any>();
     for (const t of bootstrap.teams) teams.set(t.id, t);
-    const players = ids
+    const chosen = ids
       .map((id) => bootstrap.elements.find((p: any) => p.id === id))
-      .filter(Boolean)
-      .map((p: any) => {
+      .filter(Boolean);
+    // his latest real scores; the comparison still works without them
+    const summaries = await Promise.all(chosen.map((p: any) => fpl(`/element-summary/${p.id}/`).catch(() => null)));
+    const players = chosen.map((p: any, k: number) => {
         const weeks = Array.from({ length: horizon }, (_, i) => model.predict(p, startGW + i));
         return {
           ...playerRun(p, { model, startGW, horizon, teams }),
@@ -26,6 +28,13 @@ export async function GET(req: Request) {
           pStart: weeks[0].pStart,
           parts: weeks.map((w) => w.parts),
           reasons: weeks[0].reasons,
+          recent: (summaries[k]?.history ?? []).slice(-5).map((g: any) => ({
+            gw: Number(g.round),
+            opp: teams.get(g.opponent_team)?.short_name ?? "?",
+            isHome: Boolean(g.was_home),
+            minutes: Number(g.minutes ?? 0),
+            points: Number(g.total_points ?? 0),
+          })),
         };
       });
     return NextResponse.json({ startGW, horizon, players });

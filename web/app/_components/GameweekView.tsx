@@ -170,7 +170,7 @@ function HowItWorks() {
   );
 }
 
-export default function GameweekView({ entry, mode }: { entry: string; mode: "live" | "next" }) {
+export default function GameweekView({ query, mode }: { query: string; mode: "live" | "next" }) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -179,7 +179,7 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
   async function load() {
     setLoading(true);
     try {
-      const r = await fetch(`/api/gameweek?entry=${encodeURIComponent(entry)}`, { cache: "no-store" });
+      const r = await fetch(`/api/gameweek?${query}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? "Could not load the gameweek");
       setData(j);
@@ -200,7 +200,7 @@ export default function GameweekView({ entry, mode }: { entry: string; mode: "li
     }, 60_000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry]);
+  }, [query]);
 
   if (!data && loading) {
     return (

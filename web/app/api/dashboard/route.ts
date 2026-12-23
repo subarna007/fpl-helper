@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { modelFor, targetGW, type Model } from "../_lib/xpts";
-import { FPL_HEADERS, getPicks } from "../_lib/picks";
+import { FPL_HEADERS, getNextSquad } from "../_lib/picks";
 
 // shared expected-points model (app/api/_lib/xpts.ts), built once per request
 let XP: Model | null = null;
@@ -90,7 +90,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "A team ID is a number, for example 28935." }, { status: 400 });
   }
   try {
-    return await buildDashboard(entry);
+    return await buildDashboard(entry, searchParams);
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     if (msg.includes("404") || msg.startsWith("No team found")) {
@@ -106,7 +106,7 @@ export async function GET(req: Request) {
   }
 }
 
-async function buildDashboard(entry: string) {
+async function buildDashboard(entry: string, params: URLSearchParams) {
 
   const [bootstrap, fixtures, entryInfo] = await Promise.all([
     fetchJson("/bootstrap-static/"),
@@ -121,8 +121,9 @@ async function buildDashboard(entry: string) {
     bootstrap.events.find((e: any) => e.is_next)?.id ??
     1;
 
-  const picksResp = await getPicks(String(entry), Number(currentEvent), fetchJson);
-  const picks = picksResp.picks as any[];
+  const { picks, basePicks, bank, made } = await getNextSquad({
+    entry, gw: Number(currentEvent), nextGW: startGW, params, bootstrap, fetchJson,
+  });
 
   const teamsById = new Map<number, any>();
   for (const t of bootstrap.teams) teamsById.set(t.id, t);
@@ -187,7 +188,7 @@ async function buildDashboard(entry: string) {
 
   const meta = {
     teamValue: Number(entryInfo.last_deadline_value ?? 0),
-    bank: Number(entryInfo.last_deadline_bank ?? 0),
+    bank,
     overallRank: Number(entryInfo.summary_overall_rank ?? 0),
     transfersAvailable: 1,
     captain: captainPick ? captainPick.element : null,
@@ -202,6 +203,14 @@ async function buildDashboard(entry: string) {
     entry,
     currentEvent,
     predictionGW: startGW,
+    // null once the season has no deadline left
+    nextDeadline: bootstrap.events.find((e: any) => e.is_next)?.deadline_time ?? null,
+    transfersAdded: made,
+    // the squad FPL shows in public, before any transfers the manager added himself
+    publicSquad: basePicks.map((pk) => {
+      const p = elementsById.get(pk.element);
+      return { id: pk.element, name: p?.web_name ?? "Unknown", team: teamsById.get(p?.team)?.short_name ?? "UNK", pos: p?.element_type ?? 0, price: Number(p?.now_cost ?? 0) };
+    }),
     meta,
     squad,
     captaincy,

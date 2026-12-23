@@ -75,7 +75,7 @@ export async function computeChips(bootstrap: Any, fixtures: Any[], history: Any
   const squad: Any[] = (picks.picks ?? []).map((p: Any) => byId.get(p.element)).filter(Boolean);
   const eh = picks.entry_history ?? {};
   const bank = num(eh.bank);
-  const budget = num(eh.value) + bank; // squad value at today's prices plus money in the bank, in £0.1m
+  const budget = num(eh.value); // FPL's team value, which already includes the bank, in £0.1m
 
   const show = (p: Any, gw: number) => ({ id: p.id, name: p.web_name, club: short(p.team), pos: p.element_type, xp: round(xp(p, gw)) });
 

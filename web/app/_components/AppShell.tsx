@@ -9,13 +9,13 @@ const tabs = [
   { href: "/", label: "My team", Icon: PitchIcon },
   { href: "/plan", label: "Planner", Icon: PlanIcon },
   { href: "/transfers", label: "Transfers", Icon: SwapIcon },
+  { href: "/compare", label: "Compare", Icon: CompareIcon },
   { href: "/chips", label: "Chips", Icon: ChipIcon },
   { href: "/review", label: "Review", Icon: ChartIcon },
   { href: "/fixtures", label: "Fixtures", Icon: GridIcon },
-  { href: "/teams", label: "Teams", Icon: ShieldIcon, CompareIcon },
+  { href: "/teams", label: "Teams", Icon: ShieldIcon },
   { href: "/best-squad", label: "Best squad", Icon: StarIcon },
   { href: "/players", label: "Players", Icon: SearchIcon },
-  { href: "/compare", label: "Compare", Icon: CompareIcon },
 ];
 
 function isActive(path: string | null, href: string) {

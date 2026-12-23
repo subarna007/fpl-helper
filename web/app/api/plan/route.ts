@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { fpl } from "../_lib/fpl";
 import { modelFor, targetGW } from "../_lib/xpts";
-import { getPicks } from "../_lib/picks";
+import { getNextSquad } from "../_lib/picks";
 import { freeTransfers, isFlagged, makeXp, moveReasons, playerRun, rankSingleTransfers, type SingleMove } from "../_lib/squad";
 
 export const maxDuration = 60;
@@ -18,10 +18,9 @@ export async function GET(req: Request) {
   if (!/^\d{1,9}$/.test(entry)) return NextResponse.json({ error: "A team ID is a number, for example 28935." }, { status: 400 });
 
   try {
-    const [bootstrap, fixtures, entryInfo, history] = await Promise.all([
+    const [bootstrap, fixtures, history] = await Promise.all([
       fpl("/bootstrap-static/"),
       fpl("/fixtures/"),
-      fpl(`/entry/${entry}/`),
       fpl(`/entry/${entry}/history/`),
     ]);
     const model = await modelFor(bootstrap, fixtures);
@@ -33,7 +32,9 @@ export async function GET(req: Request) {
     const currentEvent =
       bootstrap.events.find((e: any) => e.is_current)?.id ?? bootstrap.events.find((e: any) => e.is_next)?.id ?? 1;
 
-    const picks = (await getPicks(entry, Number(currentEvent), (p) => fpl(p))).picks as any[];
+    const { picks, bank, made } = await getNextSquad({
+      entry, gw: Number(currentEvent), nextGW: startGW, params: searchParams, bootstrap, fetchJson: (p) => fpl(p),
+    });
     const teams = new Map<number, any>();
     for (const t of bootstrap.teams) teams.set(t.id, t);
     const byId = new Map<number, any>();
@@ -41,8 +42,8 @@ export async function GET(req: Request) {
     const squad = picks.map((pk) => byId.get(pk.element)).filter(Boolean);
     if (squad.length !== 15) return NextResponse.json({ error: "Squad not found" }, { status: 404 });
 
-    const bank = Number(entryInfo.last_deadline_bank ?? 0);
-    const ft = freeTransfers(history);
+    // transfers he has told us about are already used up
+    const ft = Math.max(0, freeTransfers(history) - made);
     const ctx = { model, startGW, horizon, teams };
     const common = { elements: bootstrap.elements, startGW, horizon, xp };
     const { baseline, moves } = rankSingleTransfers({ squad, picks, bank, ...common });
@@ -82,7 +83,7 @@ export async function GET(req: Request) {
     };
     const single = (m: SingleMove, key: string) => option(key, "Make 1 transfer", [m], m.scored, Math.max(0, 1 - ft) * 4);
 
-    const save = option("save", ft >= 5 ? "Make no transfer" : "Save the transfer", [], baseline, 0);
+    const save = option("save", ft >= 5 ? "Make no transfer" : ft === 0 ? "Keep this team" : "Save the transfer", [], baseline, 0);
     const bestOne = moves[0] && moves[0].gain > 0 ? moves[0] : null;
     const one = bestOne ? single(bestOne, "one") : null;
 
@@ -125,7 +126,7 @@ export async function GET(req: Request) {
           : "The gain is small, but you already have the most free transfers you can save, so one would be lost.";
     } else {
       reason = one
-        ? `The best move available only gains ${plus(one.net)} points, so ${ft >= 5 ? "there is no need to make it" : "keep the transfer and have more choice next week"}.`
+        ? `The best move available only gains ${plus(one.net)} points, so ${ft >= 5 || ft === 0 ? "there is no need to make it" : "keep the transfer and have more choice next week"}.`
         : "No player you can afford improves your team over this period.";
     }
 

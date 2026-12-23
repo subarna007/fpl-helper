@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { modelFor, targetGW } from "../_lib/xpts";
-import { FPL_HEADERS, getPicks } from "../_lib/picks";
+import { FPL_HEADERS, getNextSquad } from "../_lib/picks";
 import { makeXp, rankSingleTransfers, moveReasons, playerRun } from "../_lib/squad";
 
 const FPL = "https://fantasy.premierleague.com/api";
@@ -21,25 +21,19 @@ export async function GET(req: Request) {
   if (!/^\d{1,9}$/.test(entry)) return NextResponse.json({ error: "A team ID is a number, for example 28935." }, { status: 400 });
 
   try {
-    const [bootstrap, fixtures, entryInfo] = await Promise.all([
-      fetchJson("/bootstrap-static/"),
-      fetchJson("/fixtures/"),
-      fetchJson(`/entry/${entry}/`),
-    ]);
+    const [bootstrap, fixtures] = await Promise.all([fetchJson("/bootstrap-static/"), fetchJson("/fixtures/")]);
     const model = await modelFor(bootstrap, fixtures);
     const xp = makeXp(model);
     const startGW = targetGW(bootstrap);
     const currentEvent =
       bootstrap.events.find((e: any) => e.is_current)?.id ?? bootstrap.events.find((e: any) => e.is_next)?.id ?? 1;
 
-    const picksResp = await getPicks(entry, Number(currentEvent), fetchJson);
-    const picks = picksResp.picks as any[];
+    const { picks, bank } = await getNextSquad({ entry, gw: Number(currentEvent), nextGW: startGW, params: searchParams, bootstrap, fetchJson });
     const teams = new Map<number, any>();
     for (const t of bootstrap.teams) teams.set(t.id, t);
     const elementsById = new Map<number, any>();
     for (const e of bootstrap.elements) elementsById.set(e.id, e);
     const squad = picks.map((p) => elementsById.get(p.element)).filter(Boolean);
-    const bank = Number(entryInfo.last_deadline_bank ?? 0);
 
     const { moves } = rankSingleTransfers({ squad, picks, bank, elements: bootstrap.elements, startGW, horizon, xp });
 

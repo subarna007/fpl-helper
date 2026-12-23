@@ -8,6 +8,7 @@ import Widgets from "./_components/Widgets";
 import Card from "./_components/Card";
 import Segmented from "./_components/Segmented";
 import GameweekView from "./_components/GameweekView";
+import MyTransfers from "./_components/MyTransfers";
 import { money } from "./_components/Fixture";
 import { useDashboard } from "./_state/DashboardContext";
 import { ArrowIcon, InfoIcon, PlanIcon, SwapIcon, StarIcon } from "./_components/Icons";
@@ -62,7 +63,7 @@ function BestThisWeek() {
 }
 
 export default function Page() {
-  const { entry, setEntry, savedEntry, data, loading, error, load } = useDashboard();
+  const { entry, setEntry, savedEntry, teamQuery, data, loading, error, load } = useDashboard();
   const [tab, setTab] = useState<"live" | "next" | "squad">("live");
 
   // reopening a saved team
@@ -173,8 +174,9 @@ export default function Page() {
         />
       }
     >
+      <MyTransfers onSaved={() => setTab("next")} />
       {tab !== "squad" ? (
-        <GameweekView entry={String(data.entry)} mode={tab} />
+        <GameweekView query={teamQuery} mode={tab} />
       ) : (
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="grid content-start gap-5">

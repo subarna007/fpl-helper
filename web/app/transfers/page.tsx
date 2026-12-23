@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "../_components/AppShell";
+import { TeamNote } from "../_components/MyTransfers";
 import Card from "../_components/Card";
 import Segmented from "../_components/Segmented";
 import Shirt from "../_components/Shirt";
@@ -39,7 +40,7 @@ function Market({ title, list, sign }: { title: string; list: any[]; sign: "+" |
 }
 
 export default function TransfersPage() {
-  const { savedEntry } = useDashboard();
+  const { savedEntry, teamQuery } = useDashboard();
   const [horizon, setHorizon] = useState<3 | 5>(5);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -50,7 +51,7 @@ export default function TransfersPage() {
     setLoading(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/transfers?entry=${encodeURIComponent(savedEntry)}&horizon=${horizon}`);
+      const res = await fetch(`/api/transfers?${teamQuery}&horizon=${horizon}`);
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? "Could not load transfers for that team.");
       setData(j);
@@ -65,7 +66,7 @@ export default function TransfersPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedEntry, horizon]);
+  }, [teamQuery, savedEntry, horizon]);
 
   return (
     <AppShell
@@ -83,6 +84,7 @@ export default function TransfersPage() {
         />
       }
     >
+      <TeamNote />
       {!savedEntry ? (
         <NeedTeam what="Transfer ideas depend on the players and money you have." />
       ) : (
@@ -125,6 +127,9 @@ export default function TransfersPage() {
                       </span>
                     </div>
                     <MoveCompare out={s.out} into={s.in} reasons={s.reasons} />
+                    <Link href={`/compare?ids=${s.out.id},${s.in.id}`} className="mt-4 inline-block text-sm font-semibold text-pitch hover:underline">
+                      Compare these two in full
+                    </Link>
                   </div>
                 </Card>
               ))}

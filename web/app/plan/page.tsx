@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "../_components/AppShell";
+import { TeamNote } from "../_components/MyTransfers";
 import Card from "../_components/Card";
 import Segmented from "../_components/Segmented";
 import Pitch from "../_components/Pitch";
@@ -46,7 +47,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export default function PlanPage() {
-  const { savedEntry } = useDashboard();
+  const { savedEntry, teamQuery } = useDashboard();
   const [horizon, setHorizon] = useState<3 | 5>(5);
   const [data, setData] = useState<Plan | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -60,7 +61,7 @@ export default function PlanPage() {
     setErr(null);
     setPicked(null);
     setWeek(0);
-    fetch(`/api/plan?entry=${encodeURIComponent(savedEntry)}&horizon=${horizon}`)
+    fetch(`/api/plan?${teamQuery}&horizon=${horizon}`)
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error ?? "Could not make plans for that team.");
@@ -70,7 +71,7 @@ export default function PlanPage() {
     return () => {
       live = false;
     };
-  }, [savedEntry, horizon]);
+  }, [teamQuery, savedEntry, horizon]);
 
   const all = data ? [...data.options, ...data.others] : [];
   const rec = data?.options.find((o) => o.key === data.recommended) ?? null;
@@ -97,6 +98,7 @@ export default function PlanPage() {
         />
       }
     >
+      <TeamNote />
       {!savedEntry ? <NeedTeam what="The planner needs your squad to work out which transfers help you." /> : null}
       {err ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</div> : null}
       {savedEntry && !data && !err ? (
@@ -173,7 +175,7 @@ export default function PlanPage() {
                       {signed(o.net)}
                     </span>
                     <span className="mt-2 text-sm text-ink-2">
-                      {o.transfers.length ? moveText(o) : data.freeTransfers >= 5 ? "Same squad, but 5 free transfers is the most you can save" : "Same squad, one more free transfer next week"}
+                      {o.transfers.length ? moveText(o) : data.freeTransfers >= 5 ? "Same squad, but 5 free transfers is the most you can save" : data.freeTransfers === 0 ? "Same squad, no points spent" : "Same squad, one more free transfer next week"}
                     </span>
                     {o.transfers.length ? (
                       <span className="mt-auto pt-2 text-xs text-ink-2">

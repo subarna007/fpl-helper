@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { FPL_HEADERS, getPicks } from "../_lib/picks";
+import { FPL_HEADERS, getNextSquad, getPicks } from "../_lib/picks";
 import { modelFor } from "../_lib/xpts";
 
 const FPL = "https://fantasy.premierleague.com/api";
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "A team ID is a number, for example 28935." }, { status: 400 });
   }
   try {
-    return NextResponse.json(await build(entry));
+    return NextResponse.json(await build(entry, searchParams));
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     if (msg.includes("404") || msg.startsWith("No team found")) {
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   }
 }
 
-async function build(entry: string) {
+async function build(entry: string, params: URLSearchParams) {
   const [bootstrap, fixtures] = await Promise.all([fetchJson("/bootstrap-static/"), fetchJson("/fixtures/")]);
   const model = await modelFor(bootstrap, fixtures);
   const events: any[] = bootstrap.events;
@@ -155,6 +155,9 @@ async function build(entry: string) {
   // ---- next gameweek: the squad as it stands, with fixtures and projected points ----
   let nextOut: any = null;
   if (next) {
+    // with the transfers he told us about; the live points above keep the squad he really played
+    const mineNext = await getNextSquad({ entry, gw, nextGW: next.id, params, bootstrap, fetchJson, current: picksResp });
+    const picks: any[] = [...mineNext.picks].sort((a, b) => a.position - b.position);
     const players = picks.map((pk) => {
       const b = base(pk);
       const fxs = fixturesFor(b.raw?.team, next.id);
@@ -179,7 +182,7 @@ async function build(entry: string) {
     const cap = starters.find((p) => p.isCaptain) ?? best[0];
 
     // the best players he does not own, by expected points next gameweek
-    const bank = Number(picksResp.entry_history?.bank ?? 0);
+    const bank = mineNext.bank;
     const owned = new Set(picks.map((pk) => pk.element));
     const mine = picks.map((pk) => elements.get(pk.element)).filter(Boolean);
     const perClub = new Map<number, number>();
